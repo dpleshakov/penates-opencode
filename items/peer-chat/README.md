@@ -1,4 +1,4 @@
-<!-- author: Dmitry Pleshakov, version: 1.4 -->
+<!-- author: Dmitry Pleshakov -->
 # Peer chat: operating the room
 
 `peer-room` starts a room: a tmux session named after the project directory, holding one window with two panes, each running its own opencode TUI. `peer-chat` types a message into the other pane's composer. This file is the operator's cheat sheet; `SKILL.md` beside it is the protocol the two agents follow.
@@ -50,7 +50,7 @@ While a pane has not run its first prompt, its model display follows the machine
 
 One pane can reset the other's context from inside its own pane: `peer-chat compact` summarizes the peer's session in place, `peer-chat new-session` puts the peer on a fresh session (it remembers nothing afterwards — the next message must carry the full briefing). Both refuse unless the peer sits on an idle composer, and both report the peer's tab when done.
 
-The right belongs to the panes named by `peer-room -c left|right|both` at creation (default: the left pane); it is recorded as the `@peer-control` pane option, and `peer-room list` shows the side per room. The typical shape is a lead pane on an expensive model delegating to a cheaper worker pane: a new task starts with `peer-chat new-session` plus a briefing, and `peer-chat compact` when one long task bloats the worker.
+That control right belongs to the side chosen with `peer-room -c left|right|both` at creation (default: left); it is recorded as the `@peer-control` pane option, and `peer-room list` shows the side per room. The typical shape is a lead pane on an expensive model delegating to a cheaper worker pane: a new task starts with `peer-chat new-session` plus a briefing, and `peer-chat compact` when one long task bloats the worker.
 
 ## Esc
 

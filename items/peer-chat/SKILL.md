@@ -13,7 +13,6 @@ description: >-
 metadata:
   author: Dmitry Pleshakov
   requires: [tmux, python3]
-  version: 1.7
 ---
 
 # Peer chat

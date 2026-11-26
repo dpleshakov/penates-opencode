@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 # author: Dmitry Pleshakov
-# version: 1.3
-"""Unit tests for peer-chat v3.3. Run: python3 -m unittest discover -s tests
+"""Unit tests for peer-chat. Run: python3 -m unittest discover -s tests
 
 Screen fixtures mirror real `tmux capture-pane` output from opencode 2.2.5
 (calibrated 2026-11-04); the transaction tests run against a fake tmux that
@@ -15,6 +14,7 @@ import importlib.util
 import io
 import os
 import pathlib
+import re
 import sys
 import unittest
 from importlib.machinery import SourceFileLoader
@@ -216,7 +216,7 @@ class ClassifyTest(unittest.TestCase):
 
 class UnitsTest(unittest.TestCase):
     def test_chunks_fit_the_char_budget(self):
-        text = ("слово " * 200).strip()
+        text = ("word " * 200).strip()
         chunks = pc.text_chunks(text, 150)
         self.assertGreater(len(chunks), 1)
         self.assertEqual("".join(chunks), text)
@@ -241,6 +241,16 @@ class UnitsTest(unittest.TestCase):
         with self.assertRaises(pc.Refused):
             pc.normalize("bad\x1bescape", "alpha")
 
+    def test_normalize_counts_bytes_not_chars(self):
+        # 6 000 CJK chars are 18 000 UTF-8 bytes: the cap counts bytes, and a
+        # char-counting implementation would let this body through.
+        with self.assertRaises(pc.Refused) as ctx:
+            pc.normalize("語" * 6000, "alpha")
+        self.assertIn("bytes", str(ctx.exception))
+        self.assertEqual(
+            pc.normalize("了解", "alpha"), "Chat from alpha: 了解"
+        )
+
     def test_paste_wraps_in_bracketed_markers(self):
         sent = {}
         pc.paste("%9", "hello ! world", sh=lambda *a: sent.update(args=a))
@@ -249,9 +259,17 @@ class UnitsTest(unittest.TestCase):
         self.assertTrue(keys[-1].endswith("\x1b[201~"))
         self.assertIn("hello ! world", keys[-1])
 
-    def test_tail_matches_ignores_wrap_spaces(self):
-        self.assertTrue(pc.tail_matches("hello   wor ld", "hello world"))
-        self.assertFalse(pc.tail_matches("hello world", "hello word"))
+    def test_name_re_is_pinned_to_peer_rooms_copy(self):
+        source = (SCRIPT.parent / "peer-room").read_text()
+        match = re.search(r"NAME_RE='([^']+)'", source)
+        self.assertIsNotNone(match, "peer-room no longer defines NAME_RE")
+        self.assertEqual(pc.NAME_RE.pattern, match.group(1))
+
+    def test_draft_matches_full_draft_and_scrolled_tail(self):
+        self.assertTrue(pc.draft_matches("hello   wor ld", "hello world"))
+        self.assertFalse(pc.draft_matches("hello world", "hello word"))
+        self.assertTrue(pc.draft_matches("world", "hello world"))  # scrolled
+        self.assertFalse(pc.draft_matches("foreign world", "hello world"))
 
 
 class ComposerWidthTest(unittest.TestCase):
@@ -267,17 +285,99 @@ class ComposerWidthTest(unittest.TestCase):
         self.assertIsNone(pc.composer_width(["$ ", ""]))
 
 
+class ResolveTargetTest(unittest.TestCase):
+    """resolve_target picks the pane every keystroke goes to."""
+
+    @staticmethod
+    def make_sh(window="@0", panes=("%9|opencode",), commands=None):
+        commands = commands or {}
+
+        def sh(*args):
+            if args[0] == "display-message" and "#{window_id}" in args:
+                return window + "\n"
+            if args[0] == "display-message" and "#{pane_current_command}" in args:
+                return commands.get(args[3], "opencode") + "\n"
+            if args[0] == "list-panes":
+                return "\n".join(panes) + "\n"
+            raise AssertionError(f"unexpected tmux call: {args}")
+
+        return sh
+
+    def test_explicit_pane_id_is_returned(self):
+        with mock.patch.dict(os.environ, {"TMUX_PANE": "%1"}):
+            self.assertEqual(
+                pc.resolve_target("%9", "opencode", sh=self.make_sh()),
+                ("%9", "explicit --to %9"),
+            )
+
+    def test_explicit_pane_running_something_else_refuses(self):
+        sh = self.make_sh(commands={"%9": "vim"})
+        with mock.patch.dict(os.environ, {"TMUX_PANE": "%1"}):
+            with self.assertRaises(pc.Refused) as ctx:
+                pc.resolve_target("%9", "opencode", sh=sh)
+        self.assertIn("runs 'vim'", str(ctx.exception))
+
+    def test_the_only_other_matching_pane_wins(self):
+        with mock.patch.dict(os.environ, {"TMUX_PANE": "%1"}):
+            self.assertEqual(
+                pc.resolve_target("peer", "opencode", sh=self.make_sh()),
+                ("%9", "the only other 'opencode' pane in @0"),
+            )
+
+    def test_several_matching_panes_refuse(self):
+        sh = self.make_sh(panes=("%9|opencode", "%10|opencode"))
+        with mock.patch.dict(os.environ, {"TMUX_PANE": "%1"}):
+            with self.assertRaises(pc.Refused) as ctx:
+                pc.resolve_target("peer", "opencode", sh=sh)
+        self.assertIn("several panes", str(ctx.exception))
+
+    def test_one_other_pane_of_the_wrong_command_refuses(self):
+        sh = self.make_sh(panes=("%9|vim",))
+        with mock.patch.dict(os.environ, {"TMUX_PANE": "%1"}):
+            with self.assertRaises(pc.Refused) as ctx:
+                pc.resolve_target("peer", "opencode", sh=sh)
+        self.assertIn("runs 'vim'", str(ctx.exception))
+
+    def test_no_other_pane_refuses(self):
+        sh = self.make_sh(panes=())
+        with mock.patch.dict(os.environ, {"TMUX_PANE": "%1"}):
+            with self.assertRaises(pc.Refused) as ctx:
+                pc.resolve_target("peer", "opencode", sh=sh)
+        self.assertIn("no other pane", str(ctx.exception))
+
+    def test_unknown_selector_value_refuses(self):
+        with mock.patch.dict(os.environ, {"TMUX_PANE": "%1"}):
+            with self.assertRaises(pc.Refused) as ctx:
+                pc.resolve_target("per", "opencode", sh=self.make_sh())
+        self.assertIn("unknown --to value", str(ctx.exception))
+
+    def test_outside_tmux_refuses(self):
+        with mock.patch.dict(os.environ, {"TMUX_PANE": ""}):
+            with self.assertRaises(pc.Refused) as ctx:
+                pc.resolve_target("peer", "opencode", sh=self.make_sh())
+        self.assertIn("not inside a tmux pane", str(ctx.exception))
+
+
 class TransactionTest(unittest.TestCase):
     def setUp(self):
-        pc.CHUNK_CONFIRM_TIMEOUT = 0.3
-        pc.POLL_INTERVAL = 0.01
-        pc.SETTLE_BEFORE_SUBMIT = 0.0
-        pc.ACCEPT_STABLE = 0.02
-        pc.CLEANUP_TIMEOUT = 2.0
+        # Pin every timing global this class (or one of its tests) touches
+        # and restore the originals afterwards, so a per-test override
+        # cannot leak into whichever test runs next.
+        timings = {
+            "CHUNK_CONFIRM_TIMEOUT": 0.3,
+            "POLL_INTERVAL": 0.01,
+            "SETTLE_BEFORE_SUBMIT": 0.0,
+            "ACCEPT_STABLE": 0.02,
+            "CLEANUP_TIMEOUT": 2.0,
+            "ACCEPT_TIMEOUT": 0.3,
+        }
+        for name, value in timings.items():
+            self.addCleanup(setattr, pc, name, getattr(pc, name))
+            setattr(pc, name, value)
 
     def test_happy_path_multichunk_submits_clean_text(self):
         fake = FakeTmux()
-        body = ("Chat from alpha: " + ("проверка доставки ! (со скобками) " * 40)).strip()
+        body = ("Chat from alpha: " + ("delivery check ! (with brackets) " * 40)).strip()
         pc.send_message("%9", body, "opencode", sh=fake)
         self.assertEqual(fake.submitted, [body])
         pastes = [c for c in fake.calls if c[0] == "send-keys" and "-l" in c]
@@ -290,7 +390,7 @@ class TransactionTest(unittest.TestCase):
     def test_corrupted_paste_is_cleaned_up_and_refused(self):
         fake = FakeTmux()
         fake.corrupt_pastes = 1  # the first paste loses its tail (marker cut)
-        body = "Chat from alpha: " + ("длинное сообщение " * 120)
+        body = "Chat from alpha: " + ("a long message " * 120)
         with self.assertRaises(pc.Refused) as ctx:
             pc.send_message("%9", body, "opencode", sh=fake)
         self.assertIn("composer cleaned", str(ctx.exception))
@@ -308,14 +408,31 @@ class TransactionTest(unittest.TestCase):
             if any(k.startswith("\x1b[200~") for k in keys):
                 marker_holder["pasted"] = True
             if marker_holder.get("pasted") and fake.draft and not fake.busy:
-                fake.draft += "чужой текст"  # peer started composing
+                fake.draft += "foreign text"  # peer started composing
                 marker_holder["pasted"] = False
 
         fake._apply = paste_then_foreign
         with self.assertRaises(pc.Ambiguous) as ctx:
-            pc.send_message("%9", "Chat from alpha: короткое сообщение", "opencode", sh=fake)
+            pc.send_message("%9", "Chat from alpha: a short message", "opencode", sh=fake)
         self.assertIn("do not resend", str(ctx.exception))
-        self.assertIn("чужой текст", fake.draft)  # untouched
+        self.assertIn("foreign text", fake.draft)  # untouched
+
+    def test_foreign_text_ahead_of_chunk_is_detected(self):
+        fake = FakeTmux()
+        original_apply = fake._apply
+
+        def foreign_ahead_then_paste(keys):
+            if any(k.startswith("\x1b[200~") for k in keys) and not fake.draft:
+                fake.draft += "user was typing here "  # ahead of our chunk
+            original_apply(keys)
+
+        fake._apply = foreign_ahead_then_paste
+        with self.assertRaises(pc.Ambiguous) as ctx:
+            pc.send_message(
+                "%9", "Chat from alpha: " + ("text " * 100), "opencode", sh=fake
+            )
+        self.assertIn("do not resend", str(ctx.exception))
+        self.assertEqual(fake.submitted, [])  # the splice never went out
 
     def test_shell_mode_is_refused_before_typing(self):
         fake = FakeTmux(mode="shell")
@@ -346,7 +463,7 @@ class TransactionTest(unittest.TestCase):
         fake._apply = wide_paste_chips
         with self.assertRaises(pc.Refused) as ctx:
             pc.send_message(
-                "%9", "Chat from alpha: " + ("текст " * 100), "opencode", sh=fake
+                "%9", "Chat from alpha: " + ("text " * 100), "opencode", sh=fake
             )
         self.assertIn("composer cleaned", str(ctx.exception))
         self.assertEqual(fake.submitted, [])
@@ -357,7 +474,7 @@ class TransactionTest(unittest.TestCase):
         fake.exit_after_keys = 1  # opencode exits right after the first paste
         with self.assertRaises(pc.Ambiguous) as ctx:
             pc.send_message(
-                "%9", "Chat from alpha: " + ("текст " * 300), "opencode", sh=fake
+                "%9", "Chat from alpha: " + ("text " * 300), "opencode", sh=fake
             )
         self.assertIn("do not resend", str(ctx.exception))
         self.assertEqual(fake.submitted, [])
@@ -366,8 +483,7 @@ class TransactionTest(unittest.TestCase):
         fake = FakeTmux()
         fake.enter_goes_busy = False  # the composer empties; the peer idles
         pc.ACCEPT_STABLE = 5.0  # empty never settles within the timeout
-        pc.ACCEPT_TIMEOUT = 0.3
-        body = "Chat from alpha: короткое сообщение"
+        body = "Chat from alpha: a short message"
         with self.assertRaises(pc.Ambiguous) as ctx:
             pc.send_message("%9", body, "opencode", sh=fake)
         self.assertIn("delivery likely", str(ctx.exception))
@@ -375,13 +491,31 @@ class TransactionTest(unittest.TestCase):
         self.assertEqual(fake.submitted, [body])  # Enter did go through
         self.assertEqual(fake.draft, "")  # nothing backspaced after it
 
+    def test_enter_landed_but_client_raised_is_do_not_resend(self):
+        body = "Chat from alpha: short message"
+
+        class EnterLandsThenClientDies(FakeTmux):
+            def __call__(self, *args):
+                if args[0] == "send-keys" and "Enter" in args:
+                    super().__call__(*args)  # the server accepts Enter
+                    raise RuntimeError(
+                        "tmux client died after the server took the command"
+                    )
+                return super().__call__(*args)
+
+        fake = EnterLandsThenClientDies()
+        fake.enter_goes_busy = False  # the composer empties: the submit landed
+        with self.assertRaises(pc.Ambiguous) as ctx:
+            pc.send_message("%9", body, "opencode", sh=fake)
+        self.assertIn("do not resend", str(ctx.exception))
+        self.assertEqual(fake.submitted, [body])  # Enter really landed
+
     def test_swallowed_enter_is_cleaned_and_safe_to_retry(self):
         fake = FakeTmux()
         fake.swallow_enter = True
-        pc.ACCEPT_TIMEOUT = 0.3
         with self.assertRaises(pc.Refused) as ctx:
             pc.send_message(
-                "%9", "Chat from alpha: короткое сообщение", "opencode", sh=fake
+                "%9", "Chat from alpha: a short message", "opencode", sh=fake
             )
         self.assertIn("safe to retry", str(ctx.exception))
         self.assertEqual(fake.submitted, [])
@@ -399,7 +533,7 @@ class TransactionTest(unittest.TestCase):
         fake._apply = paste_then_busy
         with self.assertRaises(pc.Ambiguous) as ctx:
             pc.send_message(
-                "%9", "Chat from alpha: " + ("текст " * 100), "opencode", sh=fake
+                "%9", "Chat from alpha: " + ("text " * 100), "opencode", sh=fake
             )
         self.assertIn("do not resend", str(ctx.exception))
         self.assertEqual(fake.submitted, [])
@@ -411,7 +545,7 @@ class TransactionTest(unittest.TestCase):
         pc.CLEANUP_TIMEOUT = 0.3
         with self.assertRaises(pc.Ambiguous) as ctx:
             pc.send_message(
-                "%9", "Chat from alpha: короткое сообщение", "opencode", sh=fake
+                "%9", "Chat from alpha: a short message", "opencode", sh=fake
             )
         self.assertIn("do not resend", str(ctx.exception))
         self.assertEqual(fake.submitted, [])
@@ -551,7 +685,7 @@ class MainTest(unittest.TestCase):
         ), mock.patch.object(
             pc, "send_message", side_effect=send
         ), mock.patch.object(
-            pc, "tab_suffix", return_value=""
+            pc, "tab_suffix", return_value=" (peer active tab: 'OC | fake')"
         ), mock.patch.object(
             pc, "identity", return_value=identity
         ), control_patch, mock.patch.object(
@@ -570,11 +704,17 @@ class MainTest(unittest.TestCase):
             return pc.main()
 
     def test_exit_code_mapping(self):
-        self.assertEqual(self.run_main([], "hi"), 0)
-        self.assertEqual(self.run_main([], "hi", send=pc.Refused("peer busy")), 1)
-        self.assertEqual(
-            self.run_main([], "hi", send=pc.Ambiguous("submit unconfirmed")), 2
-        )
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(self.run_main([], "hi"), 0)
+            self.assertEqual(
+                self.run_main([], "hi", send=pc.Refused("peer busy")), 1
+            )
+            self.assertEqual(
+                self.run_main(
+                    [], "hi", send=pc.Ambiguous("submit unconfirmed")
+                ),
+                2,
+            )
 
     def test_check_reports_state_without_typing(self):
         with contextlib.redirect_stdout(io.StringIO()) as out:
@@ -597,6 +737,7 @@ class MainTest(unittest.TestCase):
             code = self.run_main([], "hi")
         self.assertEqual(code, 0)
         self.assertIn("sent to %9 (beta) as alpha", out.getvalue())
+        self.assertIn(" (peer active tab: 'OC | fake')", out.getvalue())
 
     def test_report_without_names_keeps_plain_form(self):
         with contextlib.redirect_stdout(io.StringIO()) as out:
@@ -610,6 +751,7 @@ class MainTest(unittest.TestCase):
             code = self.run_main(["compact"], "")
         self.assertEqual(code, 0)
         self.assertIn("compacted %9 (beta) as alpha", out.getvalue())
+        self.assertIn(" (peer active tab: 'OC | fake')", out.getvalue())
 
     def test_new_session_reports_fresh_session(self):
         with contextlib.redirect_stdout(io.StringIO()) as out:
@@ -619,6 +761,7 @@ class MainTest(unittest.TestCase):
             "new session for %9 (beta) as alpha — it remembers nothing",
             out.getvalue(),
         )
+        self.assertIn(" (peer active tab: 'OC | fake')", out.getvalue())
 
     def test_operation_without_control_refuses(self):
         with contextlib.redirect_stderr(io.StringIO()) as err:

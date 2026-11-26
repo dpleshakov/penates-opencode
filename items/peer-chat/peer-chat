@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # author: Dmitry Pleshakov
-# version: 3.3
 """Type one peer-chat message into the peer opencode pane of this tmux window.
 
 Run from inside a tmux pane (the sender pane). The target is the other pane of
@@ -83,6 +82,10 @@ COMMAND_IDLE_TIMEOUT = 150.0  # a long compaction runs as an agent turn
 COMMAND_SETTLE_GRACE = 2.0  # busy may appear a moment after the command
 IDLE_STABLE = 0.75  # an idle composer must hold this long after a command
 
+# Sender-name contract shared with peer-room's NAME_RE: peer-room validates
+# pane names at room creation, this re-checks the sender name at send time.
+# Keep the two in sync — a name one side accepts and the other refuses
+# makes the room unusable for sending.
 NAME_RE = re.compile(r"^[A-Za-z0-9._-]{1,24}$")
 LABEL_RE = re.compile(r"^chat from [^:]{1,40}:\s*", re.IGNORECASE)
 
@@ -173,6 +176,13 @@ def identity(peer: str, sh=tmux) -> tuple[str, str]:
     return self_name, pane_name(peer, sh)
 
 
+def peer_label(target: str, sh=tmux) -> str:
+    """Pane id with both panes' room names: `%9 (beta) as alpha`."""
+    self_name, peer_name = identity(target, sh)
+    label = target + (f" ({peer_name})" if peer_name else "")
+    return f"{label} as {self_name}" if self_name else label
+
+
 def has_control(sh=tmux) -> bool:
     """Whether this pane holds this room's peer-control right."""
     return bool(
@@ -243,6 +253,10 @@ def resolve_target(selector: str, expected_command: str, sh=tmux) -> tuple[str, 
     sender = os.environ.get("TMUX_PANE", "")
     if not sender:
         raise Refused("not inside a tmux pane (TMUX_PANE is unset)")
+    if selector != "peer" and not re.fullmatch(r"%\d+", selector):
+        raise Refused(
+            f"unknown --to value {selector!r}: 'peer' or a pane id like %5"
+        )
     if selector.startswith("%"):
         command = pane_command(selector, sh)
         if command != expected_command:
@@ -373,9 +387,17 @@ def squeeze(text: str) -> str:
     return "".join(text.split())
 
 
-def tail_matches(content: str, expected: str, window: int = 120) -> bool:
-    """Whether the composer content ends with the expected text."""
-    return squeeze(content).endswith(squeeze(expected[-window:]))
+def draft_matches(content: str, expected: str) -> bool:
+    """Whether the composer draft is exactly the expected text.
+
+    Equality when the draft is fully visible. When the composer scrolled
+    and shows only a tail, that tail must be a contiguous tail of the
+    expected text; foreign text inside the visible region is caught,
+    while anything scrolled out of view is beyond screen verification.
+    """
+    shown = squeeze(content)
+    wanted = squeeze(expected)
+    return shown == wanted or wanted.endswith(shown)
 
 
 def peer_state(target: str, sh=tmux) -> tuple[str, str]:
@@ -480,16 +502,17 @@ def wait_peer_idle(target: str, timeout: float, sh=tmux) -> str:
 def verify_composer(
     target: str, expected: str, marker: str, want_marker: bool, sh=tmux
 ) -> bool:
-    """The composer holds the expected tail, with or without the marker."""
+    """The composer holds exactly the expected text, with or without the
+    marker (or its visible tail, when the composer scrolled)."""
     state, content = peer_state(target, sh)
     if state != "draft":
         return False
     shown = squeeze(content)
     if want_marker:
-        return squeeze(marker) in shown and tail_matches(
+        return squeeze(marker) in shown and draft_matches(
             content, expected + marker
         )
-    return squeeze(marker) not in shown and tail_matches(content, expected)
+    return squeeze(marker) not in shown and draft_matches(content, expected)
 
 
 def cleanup_owned(target: str, attempted: str, sh=tmux) -> bool:
@@ -581,10 +604,13 @@ def send_message(target: str, body: str, expected_command: str, sh=tmux) -> None
         phase = "submit"
         time.sleep(SETTLE_BEFORE_SUBMIT)
         state, content = peer_state(target, sh)
-        if state != "draft" or not tail_matches(content, confirmed, window=240):
+        if state != "draft" or not draft_matches(content, confirmed):
             raise Ambiguous("composer changed before submit; submit withheld")
-        submit(target, sh)
+        # Mark the phase before delivering Enter: an exception inside
+        # submit() must route to the accept branch, not report a possibly
+        # delivered message as "safe to retry".
         phase = "accept"
+        submit(target, sh)
         deadline = time.monotonic() + ACCEPT_TIMEOUT
         stable_since: float | None = None
         while True:
@@ -639,7 +665,7 @@ def report_error(err: Exception, pane: str | None) -> None:
     print(f"peer-chat: {err}{cause}{tab_suffix(pane)}", file=sys.stderr)
 
 
-def run_operation(target: str, operation: str, how: str, wait: float) -> int:
+def run_operation(target: str, operation: str, wait: float) -> int:
     """Run a control operation on the peer's session from this pane."""
     require_control(target)
     wait_for_empty(target, wait)
@@ -661,15 +687,16 @@ def run_operation(target: str, operation: str, how: str, wait: float) -> int:
             f"peer is {state} after {COMMAND_IDLE_TIMEOUT:.0f}s — the "
             "command may still be running; inspect the peer pane"
         )
-    self_name, peer_name = identity(target)
-    report = f" {target}" + (f" ({peer_name})" if peer_name else "")
-    report += f" as {self_name}" if self_name else ""
+    report = f" {peer_label(target)}"
     if operation == "compact":
-        print(f"compacted{report} — its session now holds only the summary")
+        print(
+            f"compacted{report} — its session now holds only the summary"
+            f"{tab_suffix(target)}"
+        )
     else:
         print(
             f"new session for{report} — it remembers nothing; the next "
-            "message must carry the full briefing"
+            f"message must carry the full briefing{tab_suffix(target)}"
         )
     return 0
 
@@ -695,7 +722,8 @@ def main() -> int:
     parser.add_argument(
         "--to",
         default="peer",
-        help="'peer' (the other opencode pane) or an explicit pane id like %%5",
+        help="'peer' (the other opencode pane) or an explicit pane id like "
+        "%%5; anything else is refused",
     )
     parser.add_argument(
         "--check",
@@ -723,7 +751,7 @@ def main() -> int:
         if args.operation:
             if args.check:
                 parser.error("--check and an operation are mutually exclusive")
-            return run_operation(target, args.operation, how, args.wait)
+            return run_operation(target, args.operation, args.wait)
         if args.check:
             state, detail = peer_state(target)
             self_pane = os.environ.get("TMUX_PANE", "?")
@@ -748,12 +776,7 @@ def main() -> int:
         typed_text = normalize(sys.stdin.read(), name)
         wait_for_empty(target, args.wait)
         send_message(target, typed_text, args.target_command)
-        self_name, peer_name = identity(target)
-        report = f"sent to {target}"
-        if peer_name:
-            report += f" ({peer_name})"
-        if self_name:
-            report += f" as {self_name}"
+        report = f"sent to {peer_label(target)}"
         print(f"{report} (resolved as {how}){tab_suffix(target)}")
         return 0
     except Refused as err:

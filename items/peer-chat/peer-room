@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # author: Dmitry Pleshakov
-# version: 3.2
 # Manage a two-opencode peer-chat room: enter it, list rooms, close it.
 #
 # usage: peer-room [-d dir] [-n name] [-l name] [-r name] [-c side] [--detached]
@@ -28,6 +27,10 @@
 set -euo pipefail
 
 MARKER='@peer-room'
+# pane-name contract shared with peer-chat's NAME_RE: this validates names at
+# room creation, peer-chat re-checks the sender name at send time. Keep the
+# two in sync — a name one side accepts and the other refuses makes the room
+# unusable for sending.
 NAME_RE='^[A-Za-z0-9._-]{1,24}$'
 OPENCODE=${OPENCODE_BIN:-opencode}
 
