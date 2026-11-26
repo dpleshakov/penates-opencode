@@ -1,5 +1,5 @@
 id: peer-chat
-version: 0.1.0
+version: 0.1.1
 description: Two OpenCode agents in one tmux window exchanging messages typed into each other's composer
 tags: [skill, tmux]
 vars: []
@@ -12,5 +12,7 @@ contributes:
     to: skills/peer-chat/peer-chat
   - file: peer-room
     to: skills/peer-chat/peer-room
-  - file: tests
-    to: skills/peer-chat/tests
+  - file: tests/test_peer_chat.py
+    to: skills/peer-chat/tests/test_peer_chat.py
+  - file: tests/test_peer_room.py
+    to: skills/peer-chat/tests/test_peer_room.py
