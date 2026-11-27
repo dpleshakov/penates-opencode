@@ -11,11 +11,6 @@ The item installs with penates into the OpenCode target; the files land in
 panes, so the links are enough. Requires `tmux` and `python3` besides
 OpenCode itself.
 
-<!-- Requires a penates that preserves the executable bit on file
-     contributions (penates backlog: file-exec-bit); until it ships, the two
-     scripts install as mode 0644 and need chmod +x before the symlinks
-     work. Remove this note once that has landed. -->
-
 ## What is on screen
 
 The terminal runs a tmux client attached to the room's session. Behind it, one tmux server keeps the window with two panes, and each pane runs a separate opencode process with its own session. Identical text in both panes is not mirroring — it is two agents doing the same task. A task belongs to exactly one pane; the other stays idle until a `Chat from …` message arrives. A new room opens with the left pane active — the natural place to give the task. Each pane carries a room name (default: left `alpha`, right `beta`); `peer-chat --check` in either pane prints both names beside the pane ids.
