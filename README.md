@@ -23,6 +23,10 @@ tool itself.
   the two scripts into `~/.local/bin`. A variation of
   [two-agent-chat](https://github.com/umputun/agterm/tree/master/cookbook/two-agent-chat)
   from the agterm cookbook, rebuilt for tmux and OpenCode.
+- **preflight** — the final gate before publishing changes: a mechanical secret
+  and PII scan, project-defined checks (lint, typecheck, tests, build) run via
+  background subagents, and security, correctness, consistency, and quality
+  checklists verified against the code, ending in a ready-to-publish verdict.
 - **writing** — register and conventions for prose stored in a repository or sent to
   people: the skill plus the `Deliverables` rules it owns in the target's `AGENTS.md`.
   If that file arrives from elsewhere with the section already inside, remove the
