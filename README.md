@@ -26,7 +26,15 @@ tool itself.
   session title with `[DONE]` and archives the session, `/undone` reverses both;
   both commands also appear in the command palette under "Session". Written
   against the v2 TUI plugin API (tag `opencode-v2`) and installs into
-  `plugins/done/`.
+  `plugins/done/`. The v1 twin is `done-v1`.
+- **done-v1** — the same `/done` and `/undone` for machines on the opencode v1
+  line (tag `opencode-v1`): a flat `plugins/done.ts` file that v1
+  auto-discovers, written against the v1 plugin API — a default export of
+  `{ id, tui(api) }` registering commands through the legacy `api.command`.
+  Two quirks come with that API and are expected: v1's server logs a swallowed
+  error for tui-only flat plugins, and the command shim prints a deprecation
+  warning; the commands work regardless. The two done items are variants of
+  one capability — install the one matching the machine's opencode line.
 - **peer-chat** — two OpenCode agents in one tmux window talking to each other:
   the `peer-room` manager for the room's lifecycle, the `peer-chat` transport
   that types a message into the peer pane's composer, and the skill both agents
