@@ -7,9 +7,11 @@ Produce a pull request title and description. The diff already shows what change
 description exists to convey what the diff cannot: the problem being solved, the reasons
 behind the chosen approach, and the non-obvious consequences a reviewer needs to know.
 
-The reader skims rather than studies and carries no project context beyond this pull
-request: every section opens with its load-bearing sentence, and nothing may depend on
-knowledge the description does not itself provide.
+The reader skims rather than studies and sees only this pull request: no project
+documents, no session history, no vocabulary the project coined. Every section opens
+with its load-bearing sentence. A project term is defined in place or replaced by a
+plain word; a reference may offer depth, but a reader who follows none still
+understands every decision.
 
 Do not ask the user clarifying questions. Resolve ambiguity with the rules below and
 state the chosen basis in the output, so that a wrong guess is visible immediately.
@@ -57,6 +59,12 @@ reviewers act on stated motivation and will challenge decisions that were never 
   itself. Omit the discussion of alternatives entirely rather than inventing rejected
   options.
 
+Not everything the sources support is written. A reason earns its sentence only when
+it changes how a reviewer judges the change. The path to the conclusion, and detail
+that merely fills out the record, stay in the sources they came from. When the project
+archives its reasoning — design docs, task files, a backlog — the description
+compresses and points there instead of reproducing it.
+
 ## 4. Repository conventions
 
 Repository conventions take precedence over the defaults in this skill.
@@ -84,7 +92,8 @@ Use the following sections in this order. Omit any section that has nothing subs
 to say; never write "N/A" or "None".
 
 `## Problem` - What was wrong, missing, or limiting, and what effect it had. Always
-present. Usually one to three sentences.
+present. Usually one to three sentences; a change that settles several independent
+problems gives each one sentence.
 
 `## Approach` - Why the change takes this form: key design decisions, the constraints
 that forced them, alternatives considered and the reason each was rejected. Do not
@@ -101,7 +110,8 @@ the diff: manual checks, environments, scenarios not covered.
 
 Do not include:
 
-- a list of changed files, functions, or classes;
+- a list of changed files, functions, classes, or documents — a document is named for
+  a decision it records, not to report its update;
 - a narrative of the diff ("Added X, renamed Y, moved Z");
 - an opening such as "This PR..."; begin with the substance;
 - session process — the order in which things were tried, who reviewed what,
