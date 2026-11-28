@@ -7,6 +7,10 @@ Produce a pull request title and description. The diff already shows what change
 description exists to convey what the diff cannot: the problem being solved, the reasons
 behind the chosen approach, and the non-obvious consequences a reviewer needs to know.
 
+The reader skims rather than studies and carries no project context beyond this pull
+request: every section opens with its load-bearing sentence, and nothing may depend on
+knowledge the description does not itself provide.
+
 Do not ask the user clarifying questions. Resolve ambiguity with the rules below and
 state the chosen basis in the output, so that a wrong guess is visible immediately.
 
@@ -99,7 +103,9 @@ Do not include:
 
 - a list of changed files, functions, or classes;
 - a narrative of the diff ("Added X, renamed Y, moved Z");
-- an opening such as "This PR..."; begin with the substance.
+- an opening such as "This PR..."; begin with the substance;
+- session process — the order in which things were tried, who reviewed what,
+  interim states of the work: the description shows the end state only.
 
 ## 7. Style
 
