@@ -51,7 +51,7 @@ tool itself.
 - **pr** — a fixed, copy-ready format for pull request titles and descriptions:
   scope detection, the evidence rule (write only what the sources support, never an
   invented reason, and only what changes a reviewer's judgment),
-  Problem/Approach/Notes/Testing sections, and a strict three-part output. Explains
+  Problem/Approach/Testing/Notes sections, and a strict three-part output. Explains
   why the change was made rather than restating the diff; repository templates and
   conventions take precedence over the defaults.
 - **preflight** — the final gate before publishing changes: a mechanical secret

@@ -89,7 +89,8 @@ Repository conventions take precedence over the defaults in this skill.
 ## 6. Description
 
 Use the following sections in this order. Omit any section that has nothing substantive
-to say; never write "N/A" or "None".
+to say; never write "N/A" or "None". `Testing` and `Notes` are optional: each, or both,
+may be absent — never invent content for them.
 
 `## Problem` - What was wrong, missing, or limiting, and what effect it had. Always
 present. Usually one to three sentences; a change that settles several independent
@@ -99,14 +100,16 @@ problems gives each one sentence.
 that forced them, alternatives considered and the reason each was rejected. Do not
 narrate the implementation.
 
+`## Testing` - What the tests in the diff and the repository's automation do not show:
+checks run by hand or against a live system, environments they do not reach, and
+scenarios deliberately left uncovered, with the reason. A passing suite is the assumed
+default — report only deviations from it.
+
 `## Notes` - What a reviewer cannot learn from the code: debatable or ambiguous
 decisions and their justification, assumptions, known limitations, risks, compatibility
 and migration concerns, deployment ordering, follow-up work deliberately left out. One
 line of review guidance is acceptable when it is not evident from the diff, for example
 which part of the change is mechanical and which is substantive.
-
-`## Testing` - How the change was verified, only where this is not evident from tests in
-the diff: manual checks, environments, scenarios not covered.
 
 Do not include:
 
