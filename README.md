@@ -16,6 +16,12 @@ tool itself.
 
 ## Items
 
+- **ask** — a conversation partner: the agent that may read code but never change
+  it (mutating tools are denied in its permissions) and the plugin that injects a
+  short reminder into each ask session, keeping those limits in the model's
+  context. The plugin needs the opencode v2 plugin API and does not load on v1
+  (tag `opencode-v2`). Agent and plugin form one item by design: the plugin keys
+  on the agent name, so renaming `agents/ask.md` silently stops the reminder.
 - **peer-chat** — two OpenCode agents in one tmux window talking to each other:
   the `peer-room` manager for the room's lifecycle, the `peer-chat` transport
   that types a message into the peer pane's composer, and the skill both agents
