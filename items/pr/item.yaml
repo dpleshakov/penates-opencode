@@ -1,0 +1,8 @@
+id: pr
+version: 0.1.0
+description: Fixed copy-ready format for pull request titles and descriptions — why the change was made, not a restatement of the diff
+tags: [skill]
+vars: []
+contributes:
+  - file: SKILL.md
+    to: skills/pr/SKILL.md
