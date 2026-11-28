@@ -22,6 +22,11 @@ tool itself.
   context. The plugin needs the opencode v2 plugin API and does not load on v1
   (tag `opencode-v2`). Agent and plugin form one item by design: the plugin keys
   on the agent name, so renaming `agents/ask.md` silently stops the reminder.
+- **done-v2** — session done marks for the opencode v2 TUI: `/done` prefixes the
+  session title with `[DONE]` and archives the session, `/undone` reverses both;
+  both commands also appear in the command palette under "Session". Written
+  against the v2 TUI plugin API (tag `opencode-v2`) and installs into
+  `plugins/done/`.
 - **peer-chat** — two OpenCode agents in one tmux window talking to each other:
   the `peer-room` manager for the room's lifecycle, the `peer-chat` transport
   that types a message into the peer pane's composer, and the skill both agents

@@ -1,0 +1,8 @@
+id: done-v2
+version: 0.1.0
+description: Done marks for opencode v2 — /done prefixes the session title with [DONE] and archives it, /undone reopens; TUI plugin API
+tags: [plugin, opencode-v2]
+vars: []
+contributes:
+  - file: tui.ts
+    to: plugins/done/tui.ts
