@@ -1,0 +1,12 @@
+id: vault
+version: 0.1.0
+description: Cross-session project memory stored outside every repository; resolver, read and write protocol
+tags: [skill]
+vars: []
+contributes:
+  - file: SKILL.md
+    to: skills/vault/SKILL.md
+  - file: README.md
+    to: skills/vault/README.md
+  - file: vault.py
+    to: skills/vault/vault.py

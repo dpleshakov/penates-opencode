@@ -27,6 +27,10 @@ tool itself.
   and PII scan, project-defined checks (lint, typecheck, tests, build) run via
   background subagents, and security, correctness, consistency, and quality
   checklists verified against the code, ending in a ready-to-publish verdict.
+- **vault** — persistent cross-session memory for projects, kept outside every
+  repository: the `vault.py` resolver (keyed by project path, shared vaults for
+  repo copies) and the read/write protocol the agents follow. Memory data stays
+  machine-local; the item carries only the mechanism. Requires `python3`.
 - **writing** — register and conventions for prose stored in a repository or sent to
   people: the skill plus the `Deliverables` rules it owns in the target's `AGENTS.md`.
   If that file arrives from elsewhere with the section already inside, remove the
