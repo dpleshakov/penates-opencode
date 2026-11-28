@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# author: Dmitry Pleshakov
 """Unit tests for peer-chat. Run: python3 -m unittest discover -s tests
 
 Screen fixtures mirror real `tmux capture-pane` output from opencode 2.2.5

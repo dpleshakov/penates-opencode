@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-# author: Dmitry Pleshakov
-# version: 1.0
 """Vault resolver for OpenCode persistent project memory.
 
 Subcommands:

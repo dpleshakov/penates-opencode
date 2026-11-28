@@ -1,4 +1,3 @@
-<!-- author: Dmitry Pleshakov -->
 # Peer chat: operating the room
 
 `peer-room` starts a room: a tmux session named after the project directory, holding one window with two panes, each running its own opencode TUI. `peer-chat` types a message into the other pane's composer. This file is the operator's cheat sheet; `SKILL.md` beside it is the protocol the two agents follow.

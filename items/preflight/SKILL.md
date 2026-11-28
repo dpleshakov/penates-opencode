@@ -1,8 +1,6 @@
 ---
 name: preflight
 description: Final gate before publishing changes (commit, push, PR, release) — a mechanical secret/PII scan, project-defined checks (lint, typecheck, tests, build) run via a background subagent, and security/correctness/consistency/quality checklists verified against the code, ending in a ready-to-publish verdict. Covers staged, unstaged, and untracked changes by default; accepts file paths, a commit range, or a branch as arguments. Large diffs are checked by parallel subagents. Pass --fix to apply agreed fixes after the report.
-metadata:
-  author: Dmitry Pleshakov
 ---
 
 Run the final gate over the changes about to be published. Calibrate to the strictest

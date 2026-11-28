@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# author: Dmitry Pleshakov
 """Type one peer-chat message into the peer opencode pane of this tmux window.
 
 Run from inside a tmux pane (the sender pane). The target is the other pane of

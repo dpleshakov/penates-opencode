@@ -10,6 +10,8 @@ locks.
 - The `name` in `kit.yaml` never changes: it identifies every installed item.
 - Item ids never change: a renamed id strands installed copies as orphans.
 - The version in `item.yaml` bumps in the same change as the content.
+- Content files carry no version or author headers: `item.yaml` is the item's
+  only version, and ownership is stated at the kit root.
 - Content is English only and carries no machine paths.
 
 ## Authoring

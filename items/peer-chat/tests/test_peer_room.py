@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# author: Dmitry Pleshakov
 """Scenario tests for peer-room close/list against a fake tmux.
 
 The fake answers from a sessions file (name, marker, attached, created —

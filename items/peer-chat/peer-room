@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# author: Dmitry Pleshakov
 # Manage a two-opencode peer-chat room: enter it, list rooms, close it.
 #
 # usage: peer-room [-d dir] [-n name] [-l name] [-r name] [-c side] [--detached]

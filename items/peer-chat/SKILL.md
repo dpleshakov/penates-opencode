@@ -11,7 +11,6 @@ description: >-
   "Chat from ". Not for a one-shot task handed elsewhere, and not for a
   read-only second opinion.
 metadata:
-  author: Dmitry Pleshakov
   requires: [tmux, python3]
 ---
 

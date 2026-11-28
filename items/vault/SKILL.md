@@ -7,7 +7,6 @@ description: >-
   decisions, documentation and todos. Also use to initialize or link vaults
   and to review them for stale entries.
 metadata:
-  author: Dmitry Pleshakov
   requires: [python3]
 ---
 

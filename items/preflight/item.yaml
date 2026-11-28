@@ -1,5 +1,5 @@
 id: preflight
-version: 0.1.0
+version: 0.1.1
 description: Publication gate — secret and PII scan, project checks via subagents, verified checklists, ready-to-publish verdict
 tags: [skill]
 vars: []
