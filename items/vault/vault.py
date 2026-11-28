@@ -35,16 +35,16 @@ WSL = detect_wsl()
 
 INDEX_TEMPLATE = """# {key}
 
-One line per entry, newest last: `- YYYY-MM-DD fact — see <topic file>`.
-Keep this file under {limit} lines; merge stale lines into topic files.
+One line per event, newest last: `- YYYY-MM-DD what was done or decided — see <topic file>`.
+Keep this file under {limit} lines; drop lines whose events turned canonical.
 
 ## Entries
 """
 
 GLOBAL_INDEX_TEMPLATE = """# Global memory
 
-Cross-project facts: user preferences, machine notes, tool learnings.
-One line per entry, newest last: `- YYYY-MM-DD fact — see memory/<topic>.md`.
+Cross-project memory: user preferences, machine notes, tool learnings.
+One line per event, newest last: `- YYYY-MM-DD what happened or was learned — see memory/<topic>.md`.
 
 ## Entries
 """

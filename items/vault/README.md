@@ -26,6 +26,8 @@ precision.
 
 - **Vault** — `~/.config/opencode/vault/`, one per opencode installation,
   created on first `init`. Machine-local by design: not committed, not synced.
+  Its content belongs to the agent: what to keep and in what form is the agent's
+  choice; the user may read it, but it is not documentation.
 - **Key** — derived from the project root path: the git repository root (a
   linked worktree maps to its main checkout) or, without git, the folder
   itself. `roots` in `_paths.json` lists project-parent directories; the key is
