@@ -45,8 +45,10 @@ precision.
   session alongside the project's.
 - **Dreaming** — the periodic consolidation of the whole vault: replay the
   sessions since the last dream, reconcile, distill, forget. Started only by
-  the user through the `/dreaming` command — it runs as a subagent with a
-  cold context — or by a schedule; sessions report dream pressure but never
+  the user through the `/dreaming` command (run it in a fresh session — the
+  dreamer works over the whole vault, and its work streams where you can
+  watch it) or by a schedule; the dream is autonomous — it decides, acts,
+  and reports, asking nothing, and sessions report dream pressure but never
   start a dream. `vault.py dream` prints the program (last dream, sessions,
   new entries, findings; sessions listed from the opencode database,
   `~/.local/share/opencode`, read-only, falling back to `opencode session
@@ -58,7 +60,7 @@ precision.
 
 The agent protocol lives in `SKILL.md`: resolve and read at session start,
 write at the end of meaningful work, `review` to prune stale entries. Dreams
-start with the `/dreaming` command and run as a subagent. Manual use:
+start with the `/dreaming` command; run one in a fresh session. Manual use:
 
     python3 vault.py resolve [path]
     python3 vault.py init [path] [--key SLUG] [--member NAME]

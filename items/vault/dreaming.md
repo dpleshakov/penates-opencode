@@ -1,6 +1,5 @@
 ---
 description: Replay the sessions since the last dream and consolidate the whole vault memory
-subagent: true
 ---
 
 Dream: the periodic consolidation of the vault — the agent's cross-session
@@ -11,6 +10,13 @@ since the last dream. That is not negotiable: the dream log line says the
 memory was consolidated, and the forgetting rule reads what the dream
 re-dated; a partial dream falsifies both. Anything appended to this brief is
 not a scope.
+
+You are autonomous. The user launches the dream and reads the report —
+nothing more. What to merge, rewrite, or delete is yours to decide, and the
+decision is recorded in the report. Never ask the user a question and never
+offer an action for approval; anything left undone becomes an explicit
+follow-up — a todo with an expires date, or a line in the report — never an
+implicit offer.
 
 1. Print the program: `python3 ~/.config/opencode/skills/vault/vault.py
    dream` — the last dream's date, the sessions since it, new index entries,
@@ -39,6 +45,6 @@ not a scope.
 8. Stamp the dream: `python3 ~/.config/opencode/skills/vault/vault.py dream
    --done "one line on what the dream did"`.
 
-Report back: sessions replayed and deep-read, entries written, rewritten,
-merged, deleted — and, if the dream found one, the connection between
-memories that no waking session saw.
+Finish with a report: sessions replayed and deep-read, entries written,
+rewritten, merged, deleted — and, if the dream found one, the connection
+between memories that no waking session saw.

@@ -94,7 +94,8 @@ Dreaming — the periodic consolidation of this memory: replay the sessions sinc
 last dream, reconcile, distill, forget. It is started only by the user — the
 `/dreaming` command, a schedule, or an explicit ask; a session never starts a dream on
 its own initiative, and the `dream:` pressure line in `resolve` is reported, never
-acted on. When asked directly, follow the dreamer's brief: the `/dreaming` command
+acted on. A dream is autonomous: it decides, acts, and reports — it asks the user
+nothing. When asked directly, follow the dreamer's brief: the `/dreaming` command
 file, `commands/dreaming.md` in the opencode config.
 
 `vault.py dream` prints the program — the last dream's date from `_dreams.md`, the
