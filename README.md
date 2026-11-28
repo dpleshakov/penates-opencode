@@ -22,6 +22,12 @@ tool itself.
   context. The plugin needs the opencode v2 plugin API and does not load on v1
   (tag `opencode-v2`). Agent and plugin form one item by design: the plugin keys
   on the agent name, so renaming `agents/ask.md` silently stops the reminder.
+- **commit** — a fixed commit message format: a terse imperative subject (one line,
+  outcome not activity, at most 72 characters) and an optional body that keeps only
+  the motivation the diff cannot show — no diff narration, no rejected alternatives,
+  no session process, no future intentions. Written for the two readers of history:
+  the subject is scanned in `git log`, the body is dug up through blame. Repository
+  conventions take precedence over the defaults.
 - **done-v2** — session done marks for the opencode v2 TUI: `/done` prefixes the
   session title with `[DONE]` and archives the session, `/undone` reverses both;
   both commands also appear in the command palette under "Session". Written

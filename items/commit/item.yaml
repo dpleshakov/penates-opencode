@@ -1,0 +1,8 @@
+id: commit
+version: 0.1.0
+description: Fixed commit message format — a terse imperative subject and an optional body carrying only the motivation the diff cannot show
+tags: [skill]
+vars: []
+contributes:
+  - file: SKILL.md
+    to: skills/commit/SKILL.md
