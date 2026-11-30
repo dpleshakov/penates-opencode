@@ -33,7 +33,7 @@ MARKER='@peer-room'
 NAME_RE='^[A-Za-z0-9._-]{1,24}$'
 OPENCODE=${OPENCODE_BIN:-opencode}
 
-usage() { sed -n '4,27p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; }
 
 die() { echo "peer-room: $*" >&2; exit 1; }
 

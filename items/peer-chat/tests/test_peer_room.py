@@ -51,6 +51,7 @@ class PeerRoomTest(unittest.TestCase):
             sessions_file = pathlib.Path(work) / "sessions"
             sessions_file.write_text(sessions)
             log = pathlib.Path(work) / "calls.log"
+            log.touch()  # -h never reaches tmux; the log must exist anyway
             env = {
                 **os.environ,
                 "PATH": f"{fake.parent}{os.pathsep}{os.environ['PATH']}",
@@ -111,6 +112,15 @@ class PeerRoomTest(unittest.TestCase):
         self.assertIn("left", rows[0])
         self.assertIn("/srv/proj", rows[0])
         self.assertNotIn("misc", done.stdout)
+
+    def test_help_prints_only_the_usage_comment_block(self):
+        # the usage range must track the comment block, not shift with header
+        # edits: a stray `set -euo pipefail` once shipped with every -h
+        done, _ = self.run_peer_room("", "-h")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("Manage a two-opencode peer-chat room", done.stdout)
+        self.assertIn("usage: peer-room", done.stdout)
+        self.assertNotIn("set -euo pipefail", done.stdout)
 
 
 if __name__ == "__main__":
