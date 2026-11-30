@@ -4,10 +4,8 @@ description: >-
   Persistent cross-session memory for projects, stored outside every
   repository. Use at the start of any session that touches a project or a
   folder with real work, and again before finishing meaningful work to save
-  decisions, documentation and todos. Also use to initialize or link vaults,
-  to review them for stale entries, and to dream — replay recent sessions
-  and consolidate the memory — when asked, when dream pressure builds, or on
-  a schedule.
+  decisions, documentation and todos. Also use to initialize or link vaults
+  and to review them for stale entries.
 metadata:
   requires: [python3]
 ---
@@ -39,8 +37,9 @@ Run `resolve`. Then:
 - `found: no` — no vault yet. Do nothing unless the session turns into real work here.
 - In a monorepo, also check `docs/` and `areas/<part>/` of the resolved vault when
   working on a specific part.
-- `resolve` prints a `dream:` line when unconsolidated sessions have accumulated
-  since the last dream — propose dreaming when it grows.
+- `resolve` prints a `dream:` line with the count of unconsolidated sessions —
+  report it to the user when it matters; a session never starts a dream itself
+  (see Dreaming).
 
 ## Write — two moments only
 
@@ -91,39 +90,17 @@ Rules:
 
 ## Dreaming
 
-Dreaming consolidates the vault the way sleep consolidates memory: a periodic pass —
-asked for, pressure-triggered, or scheduled — that replays the sessions since the last
-dream and rewrites the memory. Its phases: replay, reconcile, distill, forget.
+Dreaming — the periodic consolidation of this memory: replay the sessions since the
+last dream, reconcile, distill, forget. It is started only by the user — the
+`/dreaming` command, a schedule, or an explicit ask; a session never starts a dream on
+its own initiative, and the `dream:` pressure line in `resolve` is reported, never
+acted on. When asked directly, follow the dreamer's brief: the `/dreaming` command
+file, `commands/dreaming.md` in the opencode config.
 
-`vault.py dream` prints the program: the last dream's date, the top-level sessions since
-it (read from the opencode database), new index entries, and review findings. When
-session listing is unavailable, fall back to `opencode session list` from the project
-directories. Run the dream in a fresh session where possible: the dreamer reads the
-vault cold, the way the next working session will, and so keeps it readable for that
-reader.
-
-1. **Replay.** Walk the listed sessions in order. For each: what durable thing happened?
-   Missing from memory — write it. Present as in-flight status — rewrite it as an event.
-   Deep-read (`opencode session export <id>`) only where the vault seems to miss what
-   the title and size promise; skim the rest.
-2. **Reconcile.** Walk every vault in the root. Contradictions supersede in place;
-   overlapping entries merge; porridge — many entries competing for one meaning —
-   collapses into one; a lesson carried by both a project vault and `_global` merges
-   into the wider one. Check reality where truth is checkable: is the branch merged,
-   is the version released.
-3. **Distill.** What turned canonical shrinks to gist. The shape of a topic file after
-   dreaming: the core first — what is now known, undated, version-pinned where it
-   describes an external system — then the dated events below it.
-4. **Forget.** An index line not re-dated by the last dream either matters — rewrite it
-   — or is noise — delete it; several dreams of neglect settle the question. An expired
-   todo: confirm or bury. A dream that only adds is not a dream — end at the same mass
-   or lighter.
-5. **Report.** Stamp the log: `vault.py dream --done "what the dream did"` — one dated
-   line into `_dreams.md` at the vault root; the newest line marks the last dream.
-
-Dreams touch only the vault, never repositories or instruction files. Without a dream
-log, `dream` lists every session on record: the first dream is the full cleanup of the
-accumulated vault.
+`vault.py dream` prints the program — the last dream's date from `_dreams.md`, the
+top-level sessions since it (read from the opencode database), new index entries,
+review findings — and `dream --done "summary"` stamps the log; the newest line marks
+the last dream. Dreams touch only the vault, never repositories or instruction files.
 
 ## Initialize and link
 

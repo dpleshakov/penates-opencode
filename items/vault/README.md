@@ -6,7 +6,9 @@ survive sessions and never enter the repository itself.
 
 ## Install
 
-1. Copy this directory to `~/.config/opencode/skills/vault/`.
+1. Copy `SKILL.md`, `README.md` and `vault.py` to
+   `~/.config/opencode/skills/vault/`, and `dreaming.md` to
+   `~/.config/opencode/commands/dreaming.md`.
 2. Allow the resolver and the vault in `opencode.json` permissions:
 
    ```json
@@ -41,19 +43,22 @@ precision.
   suggests joining when two projects report the same git remote.
 - **Global** — `_global/` holds cross-project facts; its INDEX is read in every
   session alongside the project's.
-- **Dreaming** — the consolidation pass: replay the sessions since the last dream,
-  reconcile and distill the memory, forget the noise. `vault.py dream` prints the
-  program (last dream, sessions, new entries, findings); `dream --done "summary"`
-  stamps `_dreams.md` at the vault root, one dated line per dream. `resolve` shows
-  the unconsolidated session count as dream pressure. Sessions are listed from the
-  opencode database (`~/.local/share/opencode`, read-only) and fall back to
-  `opencode session list` when it is unavailable.
+- **Dreaming** — the periodic consolidation of the whole vault: replay the
+  sessions since the last dream, reconcile, distill, forget. Started only by
+  the user through the `/dreaming` command — it runs as a subagent with a
+  cold context — or by a schedule; sessions report dream pressure but never
+  start a dream. `vault.py dream` prints the program (last dream, sessions,
+  new entries, findings; sessions listed from the opencode database,
+  `~/.local/share/opencode`, read-only, falling back to `opencode session
+  list`) and `dream --done "summary"` stamps `_dreams.md` at the vault root —
+  one dated line per dream, the newest marking the last. The dreamer's brief
+  lives in the command file `commands/dreaming.md`.
 
 ## Usage
 
 The agent protocol lives in `SKILL.md`: resolve and read at session start,
-write at the end of meaningful work, `review` to prune stale entries, `dream`
-to consolidate. Manual use:
+write at the end of meaningful work, `review` to prune stale entries. Dreams
+start with the `/dreaming` command and run as a subagent. Manual use:
 
     python3 vault.py resolve [path]
     python3 vault.py init [path] [--key SLUG] [--member NAME]
