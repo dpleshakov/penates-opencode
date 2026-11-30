@@ -22,11 +22,22 @@ export default Plugin.define({
         return
       }
       const sessionID = route.sessionID
-      await context.data.session.sync(sessionID)
-      const info = context.data.session.get(sessionID)
-      const title = info?.title ?? ""
+      let title = ""
+      let archived = false
+      try {
+        await context.data.session.sync(sessionID)
+        const info = context.data.session.get(sessionID)
+        title = info?.title ?? ""
+        archived = info?.time.archived !== undefined
+      } catch (error) {
+        context.ui.toast.show({
+          title: done ? "Failed to mark done" : "Failed to mark undone",
+          message: errorMessage(error),
+          variant: "error",
+        })
+        return
+      }
       const base = title.startsWith(PREFIX) ? title.slice(PREFIX.length) : title
-      const archived = info?.time.archived !== undefined
 
       const payload: { sessionID: string; title?: string; archived?: boolean } = { sessionID }
       if (done) {
