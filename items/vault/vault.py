@@ -5,6 +5,7 @@ Subcommands:
   resolve [path]                       print what to read and where to write
   init [path] [--key K] [--member M]   create or link the vault for a project
   review                               list stale entries across all vaults
+  dream [--done TEXT]                  print the dream program, or stamp a dream
 
 Vault root: --vault flag, $VAULT_DIR, or ~/.config/opencode/vault (default).
 """
@@ -13,10 +14,11 @@ import argparse
 import json
 import os
 import re
+import sqlite3
 import subprocess
 import sys
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 HOME = Path.home()
@@ -47,6 +49,13 @@ Cross-project memory: user preferences, machine notes, tool learnings.
 One line per event, newest last: `- YYYY-MM-DD what happened or was learned — see memory/<topic>.md`.
 
 ## Entries
+"""
+
+DREAM_LOG_TEMPLATE = """# Dreams
+
+One line per dream, newest last: `- YYYY-MM-DD HH:MM — what the dream did`.
+
+## Dreams
 """
 
 
@@ -255,6 +264,9 @@ def print_resolution(vault, r, self_path):
         lines.append(f"  todo        {r.vault_dir / 'todo'}")
     lines.append(f"  docs        {r.vault_dir / 'docs'} (areas/<name>/ for a subproject)")
     lines.append(f"  global      {vault / '_global' / 'memory'}")
+    pressure = dream_pressure(vault)
+    if pressure:
+        lines.append(f"dream:     {pressure}")
     if not r.found:
         lines.append(
             f"hint:       no vault yet; for real work here run: "
@@ -377,16 +389,21 @@ def todo_dirs(vault):
 
 
 def review(vault):
+    findings = collect_review(vault)
+    print("\n".join(findings) if findings else "review: clean")
+
+
+def collect_review(vault):
     if not vault.is_dir():
-        print("review: no vault")
-        return
+        return ["review: no vault"]
     findings = []
     today_s = today()
 
-    idxs = list(vault.glob("*/INDEX.md")) + list(vault.glob("*/members/*/INDEX.md"))
+    idxs = set(vault.glob("*/INDEX.md"))
+    idxs.update(vault.glob("*/members/*/INDEX.md"))
     gidx = vault / "_global" / "INDEX.md"
     if gidx.is_file():
-        idxs.append(gidx)
+        idxs.add(gidx)
     for idx in sorted(idxs):
         n = len(idx.read_text(encoding="utf-8", errors="replace").splitlines())
         if n > INDEX_LIMIT:
@@ -418,7 +435,153 @@ def review(vault):
                 f"same remote in {', '.join(keys)} ({remote}) — consider joining into one vault"
             )
 
-    print("\n".join(findings) if findings else "review: clean")
+    return findings
+
+
+def dreams_file(vault):
+    return vault / "_dreams.md"
+
+
+DREAM_LINE_RE = re.compile(r"^-\s*(\d{4}-\d{2}-\d{2})(?:\s+(\d{2}:\d{2}))?\b")
+
+
+def last_dream(vault):
+    """Newest dream timestamp from _dreams.md, or None."""
+    f = dreams_file(vault)
+    if not f.is_file():
+        return None
+    newest = None
+    for line in f.read_text(encoding="utf-8", errors="replace").splitlines():
+        m = DREAM_LINE_RE.match(line)
+        if not m:
+            continue
+        try:
+            newest = datetime.strptime(
+                m.group(1) + " " + (m.group(2) or "00:00"), "%Y-%m-%d %H:%M"
+            )
+        except ValueError:
+            continue
+    return newest
+
+
+def opencode_db():
+    """Path to the opencode session database, or None."""
+    env = os.environ.get("OPENCODE_DB")
+    if env and env != ":memory:":
+        p = Path(env)
+        return p if p.is_file() else None
+    data = Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share")
+    p = data / "opencode" / "opencode.db"
+    if p.is_file():
+        return p
+    dbs = sorted(
+        (data / "opencode").glob("opencode*.db"),
+        key=lambda x: x.stat().st_mtime,
+        reverse=True,
+    )
+    return dbs[0] if dbs else None
+
+
+def list_sessions(since_ms):
+    """Top-level sessions updated at/after since_ms, oldest first:
+    (id, title, directory, time_updated, tokens_output).
+    None when the database is unavailable."""
+    db = opencode_db()
+    if db is None:
+        return None
+    try:
+        con = sqlite3.connect(db.as_uri() + "?mode=ro", uri=True, timeout=5)
+        try:
+            return con.execute(
+                "SELECT id, title, directory, time_updated, tokens_output"
+                " FROM session_v2 WHERE parent_id IS NULL AND time_updated >= ?"
+                " ORDER BY time_updated",
+                (since_ms,),
+            ).fetchall()
+        finally:
+            con.close()
+    except sqlite3.Error:
+        return None
+
+
+def index_entry_counts(vault, since_date):
+    """Dated index lines per vault key, counting lines dated after
+    since_date; None counts every dated line."""
+    counts = {}
+    for idx in vault.glob("*/INDEX.md"):
+        n = 0
+        for line in idx.read_text(encoding="utf-8", errors="replace").splitlines():
+            m = re.match(r"^-\s*(\d{4}-\d{2}-\d{2})\b", line)
+            if m and (since_date is None or m.group(1) > since_date):
+                n += 1
+        if n:
+            counts[idx.parent.name] = n
+    return counts
+
+
+def dream_pressure(vault):
+    """One line for resolve: unconsolidated sessions since the last dream."""
+    if not vault.is_dir():
+        return None
+    last = last_dream(vault)
+    rows = list_sessions(0 if last is None else int(last.timestamp() * 1000))
+    if rows is None or not rows:
+        return None
+    if last is None:
+        return f"never dreamed; {len(rows)} sessions on record"
+    return f"{len(rows)} sessions unconsolidated since {last:%Y-%m-%d}"
+
+
+def fmt_tokens(n):
+    if not n:
+        return "-"
+    if n < 1000:
+        return str(n)
+    if n < 10000:
+        return f"{n / 1000:.1f}k"
+    return f"{n // 1000}k"
+
+
+def stamp_dream(vault, text):
+    f = dreams_file(vault)
+    if not f.is_file():
+        f.write_text(DREAM_LOG_TEMPLATE, encoding="utf-8")
+    with f.open("a", encoding="utf-8") as fh:
+        fh.write(f"- {datetime.now():%Y-%m-%d %H:%M} — {text}\n")
+    print(f"stamped: {f}")
+
+
+def dream(vault, done_text, self_path):
+    if not vault.is_dir():
+        print("dream: no vault")
+        return
+    if done_text:
+        stamp_dream(vault, done_text)
+        return
+    last = last_dream(vault)
+    if last is None:
+        print("last dream: never — the first dream covers everything")
+    else:
+        print(f"last dream: {last:%Y-%m-%d %H:%M} ({dreams_file(vault)})")
+    rows = list_sessions(0 if last is None else int(last.timestamp() * 1000))
+    if rows is None:
+        print("sessions: unavailable — opencode database not readable;")
+        print("           fall back to `opencode session list` in the project directories")
+    else:
+        print(f"sessions since: {len(rows)} (top-level)")
+        for sid, title, directory, updated, tokens in rows:
+            when = datetime.fromtimestamp(updated / 1000)
+            print(f"  {when:%Y-%m-%d %H:%M}  {fmt_tokens(tokens)}  {title or '-'}")
+            print(f"      {directory or '-'}  {sid}")
+    since_date = None if last is None else f"{last:%Y-%m-%d}"
+    counts = index_entry_counts(vault, since_date)
+    label = "entries on record" if since_date is None else "new entries"
+    joined = ", ".join(f"{k} {v}" for k, v in sorted(counts.items())) or "none"
+    print(f"{label}: {joined}")
+    findings = collect_review(vault)
+    print("review findings:")
+    print("\n".join(f"  {f}" for f in findings) if findings else "  clean")
+    print(f"stamp when done: python3 {self_path} dream --done \"...\"")
 
 
 def main(argv):
@@ -444,6 +607,14 @@ def main(argv):
 
     p = sub.add_parser("review", help="list stale entries across all vaults")
 
+    p = sub.add_parser(
+        "dream", help="print the dream program, or stamp a finished dream"
+    )
+    p.add_argument(
+        "--done",
+        help='append the summary as a dated line to _dreams.md, e.g. --done "replayed 5 sessions"',
+    )
+
     args = ap.parse_args(argv)
     vault = Path(args.vault or os.environ.get("VAULT_DIR") or DEFAULT_VAULT).expanduser()
     self_path = Path(__file__).resolve()
@@ -452,6 +623,8 @@ def main(argv):
         print_resolution(vault, resolve(vault, args.path), self_path)
     elif args.cmd == "init":
         init(vault, args.path, args.key, args.member, self_path)
+    elif args.cmd == "dream":
+        dream(vault, args.done, self_path)
     else:
         review(vault)
 

@@ -41,15 +41,23 @@ precision.
   suggests joining when two projects report the same git remote.
 - **Global** — `_global/` holds cross-project facts; its INDEX is read in every
   session alongside the project's.
+- **Dreaming** — the consolidation pass: replay the sessions since the last dream,
+  reconcile and distill the memory, forget the noise. `vault.py dream` prints the
+  program (last dream, sessions, new entries, findings); `dream --done "summary"`
+  stamps `_dreams.md` at the vault root, one dated line per dream. `resolve` shows
+  the unconsolidated session count as dream pressure. Sessions are listed from the
+  opencode database (`~/.local/share/opencode`, read-only) and fall back to
+  `opencode session list` when it is unavailable.
 
 ## Usage
 
 The agent protocol lives in `SKILL.md`: resolve and read at session start,
-write at the end of meaningful work, `review` to prune stale entries. Manual
-use:
+write at the end of meaningful work, `review` to prune stale entries, `dream`
+to consolidate. Manual use:
 
     python3 vault.py resolve [path]
     python3 vault.py init [path] [--key SLUG] [--member NAME]
     python3 vault.py review
+    python3 vault.py dream [--done "summary"]
 
 `--vault` or `$VAULT_DIR` overrides the storage location.

@@ -1,6 +1,6 @@
 id: vault
-version: 0.2.0
-description: Cross-session project memory stored outside every repository; resolver, read and write protocol
+version: 0.3.0
+description: Cross-session project memory stored outside every repository; resolver, read and write protocol, dreaming consolidation
 tags: [skill]
 vars: []
 contributes:

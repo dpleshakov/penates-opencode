@@ -4,8 +4,10 @@ description: >-
   Persistent cross-session memory for projects, stored outside every
   repository. Use at the start of any session that touches a project or a
   folder with real work, and again before finishing meaningful work to save
-  decisions, documentation and todos. Also use to initialize or link vaults
-  and to review them for stale entries.
+  decisions, documentation and todos. Also use to initialize or link vaults,
+  to review them for stale entries, and to dream — replay recent sessions
+  and consolidate the memory — when asked, when dream pressure builds, or on
+  a schedule.
 metadata:
   requires: [python3]
 ---
@@ -23,7 +25,7 @@ what is written here.
 
 Resolver: `vault.py` in this skill's base directory, run with Python 3 as
 `python3 <skill-dir>/vault.py <subcommand> [args]` (on Windows the launcher is
-usually `python`). Subcommands: `resolve`, `init`, `review`.
+usually `python`). Subcommands: `resolve`, `init`, `review`, `dream`.
 
 The vault lives at `~/.config/opencode/vault` (override: `--vault` or `$VAULT_DIR`);
 each opencode installation keeps its own.
@@ -37,11 +39,14 @@ Run `resolve`. Then:
 - `found: no` — no vault yet. Do nothing unless the session turns into real work here.
 - In a monorepo, also check `docs/` and `areas/<part>/` of the resolved vault when
   working on a specific part.
+- `resolve` prints a `dream:` line when unconsolidated sessions have accumulated
+  since the last dream — propose dreaming when it grows.
 
 ## Write — two moments only
 
 Save at the end of a meaningful work chunk, and when a durable non-obvious fact appears
-mid-session. Route by the paths printed under `write:`:
+mid-session — a hurried entry may be rough, the next dream shapes it. Route by the paths
+printed under `write:`:
 
 - events and what they taught → `memory/`, one topic file per theme: decisions and the
   why behind them, lessons, rejected directions, observations of external systems
@@ -68,17 +73,57 @@ Rules:
 - Never store what the code, `git log`, or the repository's trackers show, and never
   restate what an instruction file already carries — record the why and the exceptions,
   and point at the carrier. Never store secrets.
-- Every entry starts with `YYYY-MM-DD`; INDEX.md holds one line per entry, worded as
-  the event, pointing at the topic file.
+- Every event entry starts with `YYYY-MM-DD`; INDEX.md holds one line per entry, worded as
+  the event, pointing at the topic file. A topic file may open with an undated core — the
+  distilled knowledge it carries, version-pinned where it describes an external system —
+  above the dated events; its index line is then worded as what the file knows, dated by
+  the dream that last rewrote it.
 - A fact that contradicts an earlier entry replaces it: rewrite the old entry or mark
   it superseded in place. A contradiction appended below old text leaves the old text
   reading as truth.
 - When an event's outcome becomes canonical — merged, released, documented in the
-  repository — shrink its topic file to what the repository cannot carry: non-obvious
-  mechanics, rejected alternatives, reasons; drop the index line.
+  repository — shrink its topic file to what the repository cannot carry: the core —
+  non-obvious mechanics, rejected alternatives, reasons — and reword its index line from
+  the event to what the file now knows.
 - Keep every INDEX.md under 200 lines; the mechanism is distillation — dropping lines
   whose events turned canonical — never merging stale lines into topic files.
 - Todo files carry frontmatter `expires: YYYY-MM-DD`.
+
+## Dreaming
+
+Dreaming consolidates the vault the way sleep consolidates memory: a periodic pass —
+asked for, pressure-triggered, or scheduled — that replays the sessions since the last
+dream and rewrites the memory. Its phases: replay, reconcile, distill, forget.
+
+`vault.py dream` prints the program: the last dream's date, the top-level sessions since
+it (read from the opencode database), new index entries, and review findings. When
+session listing is unavailable, fall back to `opencode session list` from the project
+directories. Run the dream in a fresh session where possible: the dreamer reads the
+vault cold, the way the next working session will, and so keeps it readable for that
+reader.
+
+1. **Replay.** Walk the listed sessions in order. For each: what durable thing happened?
+   Missing from memory — write it. Present as in-flight status — rewrite it as an event.
+   Deep-read (`opencode session export <id>`) only where the vault seems to miss what
+   the title and size promise; skim the rest.
+2. **Reconcile.** Walk every vault in the root. Contradictions supersede in place;
+   overlapping entries merge; porridge — many entries competing for one meaning —
+   collapses into one; a lesson carried by both a project vault and `_global` merges
+   into the wider one. Check reality where truth is checkable: is the branch merged,
+   is the version released.
+3. **Distill.** What turned canonical shrinks to gist. The shape of a topic file after
+   dreaming: the core first — what is now known, undated, version-pinned where it
+   describes an external system — then the dated events below it.
+4. **Forget.** An index line not re-dated by the last dream either matters — rewrite it
+   — or is noise — delete it; several dreams of neglect settle the question. An expired
+   todo: confirm or bury. A dream that only adds is not a dream — end at the same mass
+   or lighter.
+5. **Report.** Stamp the log: `vault.py dream --done "what the dream did"` — one dated
+   line into `_dreams.md` at the vault root; the newest line marks the last dream.
+
+Dreams touch only the vault, never repositories or instruction files. Without a dream
+log, `dream` lists every session on record: the first dream is the full cleanup of the
+accumulated vault.
 
 ## Initialize and link
 
