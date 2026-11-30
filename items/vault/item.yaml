@@ -1,5 +1,5 @@
 id: vault
-version: 0.5.0
+version: 0.6.0
 description: Cross-session project memory stored outside every repository; resolver, read and write protocol, dreaming command
 tags: [skill]
 vars: []
@@ -10,5 +10,7 @@ contributes:
     to: skills/vault/README.md
   - file: vault.py
     to: skills/vault/vault.py
+  - file: tests/test_vault.py
+    to: skills/vault/tests/test_vault.py
   - file: dreaming.md
     to: commands/dreaming.md

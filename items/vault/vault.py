@@ -86,10 +86,12 @@ def git(args, cwd):
 
 
 def normalize_remote(url):
+    """Comparable form of a remote URL: no scheme, no userinfo (credentials
+    must not reach the vault), no .git suffix, lowercased."""
     s = url.strip()
     s = re.sub(r"\.git$", "", s)
     s = re.sub(r"^[a-zA-Z][\w+.-]*://", "", s)
-    s = re.sub(r"^git@", "", s)
+    s = re.sub(r"^[^/@]+@", "", s)
     s = re.sub(r"^[^/]+:", lambda m: m.group(0)[:-1] + "/", s, count=1)
     return s.lower()
 
@@ -159,6 +161,16 @@ def key_part(fragment):
     """Filename-safe, deterministic form of a path fragment; Unicode letters
     and digits are kept, separators and punctuation become underscores."""
     return re.sub(r"[^\w.-]", "_", fragment)
+
+
+def arg_key(value, what):
+    """Validated --key/--member argument: one filename-safe component that
+    cannot escape the vault root and does not enter the reserved
+    underscore-prefixed namespace (_global and company)."""
+    k = key_part(value)
+    if not k or set(k) <= {"."} or k.startswith("_"):
+        raise ValueError(f"--{what} {value!r} is not a usable vault key")
+    return k
 
 
 def derive_key(reg, root):
@@ -276,13 +288,27 @@ def print_resolution(vault, r, self_path):
 
 
 def read_vault_json(vdir):
+    """Vault metadata; None when absent. Raises ValueError when the file is
+    corrupt, so each caller picks its policy: fail loudly (init reading its
+    own metadata) or degrade (scans over other vaults)."""
     f = vdir / "vault.json"
-    if f.is_file():
-        try:
-            return json.loads(f.read_text(encoding="utf-8"))
-        except json.JSONDecodeError:
-            return None
-    return None
+    if not f.is_file():
+        return None
+    try:
+        meta = json.loads(f.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as e:
+        raise ValueError(f"{f} is not valid JSON: {e}") from e
+    if not isinstance(meta, dict):
+        raise ValueError(f"{f} must contain a JSON object")
+    return meta
+
+
+def read_vault_json_lenient(vdir):
+    """Metadata for scans: a corrupt file reads as absent."""
+    try:
+        return read_vault_json(vdir)
+    except ValueError:
+        return None
 
 
 def today():
@@ -307,8 +333,11 @@ def init(vault, raw_path, key_arg, member_arg, self_path):
     reg = load_registry(vault)
     r = resolve(vault, raw_path)
 
-    key = key_arg or r.key
-    member = member_arg or r.member
+    try:
+        key = arg_key(key_arg, "key") if key_arg else r.key
+        member = arg_key(member_arg, "member") if member_arg else r.member
+    except ValueError as e:
+        sys.exit(f"error: {e}")
     vdir = vault / key
 
     if key_arg or member_arg:
@@ -326,7 +355,10 @@ def init(vault, raw_path, key_arg, member_arg, self_path):
         )
 
     remote = remote_of(r.root)
-    meta = read_vault_json(vdir)
+    try:
+        meta = read_vault_json(vdir)
+    except ValueError as e:
+        sys.exit(f"error: {e}")
     if meta is None:
         meta = {
             "created": today(),
@@ -359,7 +391,7 @@ def init(vault, raw_path, key_arg, member_arg, self_path):
         for other in sorted(vault.iterdir()):
             if not other.is_dir() or other.name.startswith("_") or other.name == key:
                 continue
-            m = read_vault_json(other)
+            m = read_vault_json_lenient(other)
             if m and m.get("remote") == norm:
                 notes.append(
                     f"note: same remote as vault '{other.name}' — to share it, "
@@ -383,7 +415,7 @@ def todo_dirs(vault):
     for pattern in ("*/todo", "*/members/*/todo"):
         dirs += [d for d in vault.glob(pattern) if d.is_dir()]
     g = vault / "_global" / "todo"
-    if g.is_dir():
+    if g.is_dir() and g not in dirs:
         dirs.append(g)
     return dirs
 
@@ -426,7 +458,7 @@ def collect_review(vault):
     for d in sorted(vault.iterdir()):
         if not d.is_dir() or d.name.startswith("_"):
             continue
-        m = read_vault_json(d)
+        m = read_vault_json_lenient(d)
         if m and m.get("remote"):
             by_remote.setdefault(m["remote"], []).append(d.name)
     for remote, keys in sorted(by_remote.items()):
