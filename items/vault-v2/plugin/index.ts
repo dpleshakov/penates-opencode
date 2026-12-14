@@ -1,18 +1,22 @@
 /**
- * The plugin entry: the thin glue between the adapter and the OpenCode
- * plugin SDK. Everything testable — the tool contracts as data, the mapping
- * onto core calls, session facts — lives in adapter.ts; this file wires.
+ * The plugin entry: the thin glue between the adapter, the hooks and the
+ * OpenCode plugin SDK. Everything testable — the tool contracts as data, the
+ * mapping onto core calls, session facts, the hook decisions — lives in
+ * adapter.ts and hooks.ts; this file wires.
  */
 
 import { Plugin } from "@opencode/plugin"
 
-import { NAMESPACE_DESCRIPTION, TOOL_SPECS, sessionFactsOf } from "./adapter.ts"
+import { NAMESPACE_DESCRIPTION, TOOL_SPECS, isTopLevel, sessionFactsOf } from "./adapter.ts"
+import { NUDGE_TEXT, SessionTracker, frozenView, guardVaultCall, noteToolCall, removeVaultTools, shouldNudge } from "./hooks.ts"
 import { Vault, defaultVaultRoot } from "./core/index.ts"
 
 export default Plugin.define({
   id: "vault",
   async setup(ctx) {
     const vault = new Vault({ root: defaultVaultRoot() })
+    const tracker = new SessionTracker()
+
     await ctx.tool.transform((editor) => {
       editor.namespace({ name: "vault", description: NAMESPACE_DESCRIPTION })
       for (const tool of TOOL_SPECS) {
@@ -23,6 +27,7 @@ export default Plugin.define({
           options: { namespace: "vault", codemode: true },
           execute: async (input, context) => {
             const session = sessionFactsOf(await ctx.session.get({ sessionID: context.sessionID }))
+            guardVaultCall(session)
             if (tool.action !== undefined) {
               await ctx.permission.assert({
                 sessionID: context.sessionID,
@@ -33,10 +38,75 @@ export default Plugin.define({
                 save: [vault.root],
               })
             }
-            return { content: await tool.run(input, session, vault) }
+            const content = await tool.run(input, session, vault)
+            // A landed write is the one thing that silences the nudge; a
+            // session the context hook never saw has no state to mark.
+            const state = tracker.peek(context.sessionID)
+            if (state) state.wrote = true
+            return { content }
           },
         })
       }
     })
+
+    // The start view rides in the system of every top-level model call,
+    // frozen on the session's first; a child's toolset loses the vault
+    // tools instead.
+    await ctx.session.hook("context", async (event) => {
+      let state = tracker.peek(event.sessionID)
+      if (state === undefined) {
+        const facts = sessionFactsOf(await ctx.session.get({ sessionID: event.sessionID }))
+        state = tracker.open(event.sessionID, isTopLevel(facts))
+        if (state.topLevel) await frozenView(state, () => vault.startView({ directory: facts.directory }))
+      }
+      if (!state.topLevel) {
+        removeVaultTools(event.tools)
+        return
+      }
+      if (state.view !== undefined) event.system.push({ type: "text", text: state.view })
+    })
+
+    // The work counter behind the nudge: completed calls of the session's
+    // own tools.
+    await ctx.tool.hook("execute.after", (event) => {
+      if (event.status !== "completed") return
+      const state = tracker.peek(event.sessionID)
+      if (state !== undefined) noteToolCall(state, event.tool)
+    })
+
+    // One nudge per session, at the moment the user closes it — or, with
+    // idleNudge on, the first time the session sits idle after that work.
+    const nudge = async (sessionID: string): Promise<void> => {
+      const state = tracker.peek(sessionID)
+      if (!shouldNudge(state) || state === undefined) return
+      state.nudged = true
+      try {
+        await ctx.session.synthetic({ sessionID, text: NUDGE_TEXT })
+      } catch {
+        state.nudged = false
+      }
+    }
+
+    const controller = new AbortController()
+    void (async () => {
+      for await (const event of ctx.event.subscribe({
+        types: ["session.archived", "session.deleted"],
+        signal: controller.signal,
+      })) {
+        if (event.type === "session.deleted") {
+          tracker.forget(event.data.sessionID)
+          continue
+        }
+        await nudge(event.data.sessionID)
+      }
+    })()
+
+    if (ctx.options.idleNudge === true) {
+      await ctx.session.hook("experimental.idle", async (event) => {
+        await nudge(event.sessionID)
+      })
+    }
+
+    return () => controller.abort()
   },
 })

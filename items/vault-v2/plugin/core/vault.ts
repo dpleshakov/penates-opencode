@@ -65,6 +65,7 @@ export type VaultErrorCode =
   | "empty-text"
   | "unknown-pocket"
   | "kind-mismatch"
+  | "child-session"
   | "malformed-header"
   | "malformed-metadata"
 
