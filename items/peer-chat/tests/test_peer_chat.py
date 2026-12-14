@@ -11,6 +11,7 @@ from __future__ import annotations
 import contextlib
 import importlib.util
 import io
+import itertools
 import os
 import pathlib
 import re
@@ -70,6 +71,9 @@ class FakeTmux:
         self.exited = False
         self.swallow_enter = False  # Enter does not submit
         self.enter_goes_busy = True  # a submit starts the peer agent
+        self.enter_lag = 0  # Enter lands this many tmux calls later
+        self.enter_sent = False
+        self.pending_enter = False
         self.stuck_backspace = False  # BSpace has no effect
         # slash name -> menu description, offered when the draft filters it
         self.menu_commands = menu_commands if menu_commands is not None else {
@@ -84,6 +88,7 @@ class FakeTmux:
                 self.exited = True
         if self.exited and args[0] == "capture-pane":
             return "$ \n"  # opencode is gone; a bare shell remains
+        self._drain()
         if (
             self.exited
             and args[0] == "display-message"
@@ -121,14 +126,28 @@ class FakeTmux:
                 if not self.stuck_backspace:
                     self.draft = self.draft[:-1]
             elif key == "Enter":
-                if not self.swallow_enter:
-                    self.submitted.append(self.draft)
-                    self.draft = ""
-                    self.busy = self.enter_goes_busy
+                self.enter_sent = True
+                if self.enter_lag:
+                    self.pending_enter = True  # waits in the pty
+                elif not self.swallow_enter:
+                    self._submit()
             elif not key.startswith("\x1b"):
                 self.draft += key  # literal -l text, as typing would
             else:
                 raise AssertionError(f"unexpected key: {key!r}")
+
+    def _drain(self) -> None:
+        """A lagging Enter lands once its tmux calls have passed."""
+        if self.pending_enter:
+            self.enter_lag -= 1
+            if self.enter_lag == 0:
+                self.pending_enter = False
+                self._submit()
+
+    def _submit(self) -> None:
+        self.submitted.append(self.draft)
+        self.draft = ""
+        self.busy = self.enter_goes_busy
 
     def _menu_rows(self) -> list[str]:
         if self.busy or not self.draft.startswith("/"):
@@ -357,6 +376,45 @@ class ResolveTargetTest(unittest.TestCase):
         self.assertIn("not inside a tmux pane", str(ctx.exception))
 
 
+def enter_in_flight(failure: BaseException, base: type = FakeTmux):
+    """A peer whose Enter waits in the pty and whose first screen read after
+    it raises `failure`: the screen still shows the draft while the message
+    may land a moment later."""
+    class BlindedWithEnterInFlight(base):
+        armed = False
+        fired = False
+
+        def __call__(self, *args):
+            if args[0] == "send-keys" and "Enter" in args:
+                self.armed = True
+            if self.armed and args[0] == "capture-pane" and not self.fired:
+                self.fired = True
+                raise failure
+            return super().__call__(*args)
+
+    fake = BlindedWithEnterInFlight()
+    fake.enter_lag = 3
+    # The peer stays idle after the message lands: that is the shape in which
+    # an emptied composer reads as a confirmed cleanup.
+    fake.enter_goes_busy = False
+    return fake
+
+
+def catches_up(fake: FakeTmux) -> None:
+    """Let the pty deliver what was queued in it."""
+    for _ in range(6):
+        pc.peer_state("%9", sh=fake)
+
+
+def cleaned_after_enter(fake: FakeTmux) -> bool:
+    """Whether anything was backspaced once Enter had been sent (the chunks'
+    own marker removal happens before it)."""
+    enter = next(
+        i for i, c in enumerate(fake.calls) if c[0] == "send-keys" and "Enter" in c
+    )
+    return any("BSpace" in c for c in fake.calls[enter:])
+
+
 class TransactionTest(unittest.TestCase):
     def setUp(self):
         # Pin every timing global this class (or one of its tests) touches
@@ -373,6 +431,47 @@ class TransactionTest(unittest.TestCase):
         for name, value in timings.items():
             self.addCleanup(setattr, pc, name, getattr(pc, name))
             setattr(pc, name, value)
+
+    def test_interrupt_right_after_enter_is_ambiguous_and_cleans_nothing(self):
+        # Enter sits in the pty, not yet read: the screen still shows the
+        # draft, yet cleaning it would queue behind a message that lands
+        for failure in (KeyboardInterrupt(), RuntimeError("capture-pane failed")):
+            fake = enter_in_flight(failure)
+            body = "Chat from alpha: a short message"
+            with self.assertRaises(pc.Ambiguous) as ctx:
+                pc.send_message("%9", body, "opencode", sh=fake)
+            self.assertIn("do not resend", str(ctx.exception))
+            self.assertFalse(cleaned_after_enter(fake))
+            catches_up(fake)
+            self.assertEqual(fake.submitted, [body])  # the message did land
+
+    def test_unreadable_screen_at_the_accept_timeout_is_ambiguous(self):
+        # The window closes on a swallowed Enter, and the very read meant to
+        # confirm the draft fails: unknown, so nothing is cleaned.
+        fake = FakeTmux()
+        fake.swallow_enter = True
+        real = pc.peer_state
+        reads = []
+
+        def state(*args, **kwargs):
+            if fake.enter_sent:
+                reads.append(1)
+                if len(reads) == 2:  # the handler's read, after the timeout
+                    raise RuntimeError("capture-pane failed")
+            return real(*args, **kwargs)
+
+        clock = itertools.count(1.0, 1.0)  # every call a second later
+        with (
+            mock.patch.object(pc, "peer_state", side_effect=state),
+            mock.patch.object(pc.time, "monotonic", side_effect=lambda: next(clock)),
+        ):
+            with self.assertRaises(pc.Ambiguous) as ctx:
+                pc.send_message(
+                    "%9", "Chat from alpha: a short message", "opencode", sh=fake
+                )
+        self.assertIn("do not resend", str(ctx.exception))
+        self.assertFalse(cleaned_after_enter(fake))
+        self.assertEqual(fake.submitted, [])  # Enter really was swallowed
 
     def test_happy_path_multichunk_submits_clean_text(self):
         fake = FakeTmux()
