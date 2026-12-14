@@ -10,6 +10,7 @@ import { Plugin } from "@opencode/plugin"
 import { NAMESPACE_DESCRIPTION, TOOL_SPECS, isTopLevel, sessionFactsOf } from "./adapter.ts"
 import { NUDGE_TEXT, SessionTracker, frozenView, guardVaultCall, noteToolCall, removeVaultTools, shouldNudge } from "./hooks.ts"
 import { Vault, defaultVaultRoot } from "./core/index.ts"
+import { allowVaultMemory } from "./plan.ts"
 
 export default Plugin.define({
   id: "vault",
@@ -47,6 +48,36 @@ export default Plugin.define({
           },
         })
       }
+    })
+
+    // The plan agent keeps its memory: the built-in plan instruction bans
+    // touching files, and a vault write is not a file modification. The
+    // built-in plan plugin assigns `instructions` wholesale and loads before
+    // us, so the edit goes into the already-assigned text — a point
+    // replacement of the ban sentence, falling back to an appended
+    // clarification when upstream has rewritten it. A plan agent from the
+    // user's opencode.json applies after both and wins wherever it speaks
+    // (its own system, mode, permissions, `disabled`); we don't fight it.
+    await ctx.agent.transform((editor) => {
+      // Nothing to patch when no plan agent exists — editor.update would
+      // create one.
+      if (editor.get("plan") === undefined) return
+      editor.update("plan", (item) => {
+        const instructions = item.instructions
+        if (instructions === undefined) {
+          console.warn("[vault] the plan agent carries no instructions; the vault carve-out was skipped")
+          return
+        }
+        const patch = (text: string): string => {
+          const result = allowVaultMemory(text)
+          if (!result.replaced) {
+            console.warn("[vault] the plan instruction no longer carries the built-in file ban; the vault carve-out was appended instead")
+          }
+          return result.text
+        }
+        if (typeof instructions === "string") item.instructions = patch(instructions)
+        else instructions.selected = patch(instructions.selected)
+      })
     })
 
     // The start view rides in the system of every top-level model call,
