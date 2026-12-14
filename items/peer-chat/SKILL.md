@@ -150,25 +150,6 @@ answer breaks the loop. Closing acknowledgements, "nothing further" messages
 and confirmations of work already completed end the exchange without another
 reply.
 
-## Shared work
-
-When the conversation moves into edits or other shared state, the agent whose
-pane received the user's initiating request is the sole writer for that whole
-worktree until the task ends or the user directly reassigns the role in a
-pane. An agent brought in by a `Chat from` message stays read-only there: it
-may inspect, run non-mutating checks and review, but peer messages never
-transfer write authority.
-
-The read-only peer may propose a patch through a reserved file: create it with
-`mktemp /tmp/peer-chat-patch.XXXXXX`, keep the exact printed path, fill that
-mode-0600 file, and send its path and SHA-256. The writer copies it once into
-its own reserved file, verifies the hash immediately before applying, and each
-agent deletes its own file by exact path, never a glob.
-
-If you learn that both agents received direct user requests authorising writes
-in the same worktree, stop before the next write and ask the user to resolve
-it directly in the panes.
-
 ## Never wait for a reply
 
 Do not poll or watch for one. The peer replying wakes this session on its own;
