@@ -24,3 +24,16 @@ locks.
   update lands.
 - `shared` in `kit.yaml` lists the target files section and json contributions
   may write to; add entries as the first need appears.
+
+## Branching
+
+- Work grows in feature branches, never as direct commits to main: a change
+  sitting on main cannot be set aside, reviewed, or carried over separately
+  from the rest.
+- What may land on main directly: a fix small enough to hold in one commit
+  and verify by inspection — a wording change, a version bump, a one-file
+  patch.
+- A branch carries one stream of work and is named for it; the name is
+  flat, one level without slashes (`vault-v2`, `peer-chat-writer-role`).
+- A finished branch returns to main by rebase: rebase it onto main, then
+  fast-forward main to its tip. History stays linear — no merge commits.
