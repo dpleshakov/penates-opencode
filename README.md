@@ -43,8 +43,10 @@ tool itself.
   one capability — install the one matching the machine's opencode line.
 - **peer-chat** — two OpenCode agents in one tmux window talking to each other:
   the `peer-room` manager for the room's lifecycle, the `peer-chat` transport
-  that types a message into the peer pane's composer, and the skill both agents
-  follow, with its tests. Requires `tmux` and `python3`; after install, symlink
+  that types a message into the peer pane's composer, the skill both agents
+  follow, with its tests, and the `/peer-lead` command that assigns the room's
+  lead role with one preset prompt. Requires `tmux` and `python3`; after
+  install, symlink
   the two scripts into `~/.local/bin`. A variation of
   [two-agent-chat](https://github.com/umputun/agterm/tree/master/cookbook/two-agent-chat)
   from the agterm cookbook, rebuilt for tmux and OpenCode.

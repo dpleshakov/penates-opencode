@@ -4,8 +4,9 @@
 
 ## Install
 
-The item installs with penates into the OpenCode target; the files land in
-`skills/peer-chat/`. Put the two scripts on PATH by symlinking them into
+The item installs with penates into the OpenCode target; the skill and
+scripts land in `skills/peer-chat/`, and the `/peer-lead` command in
+`commands/`. Put the two scripts on PATH by symlinking them into
 `~/.local/bin` — `peer-room` prefixes that directory onto PATH inside both
 panes, so the links are enough. Requires `tmux` and `python3` besides
 OpenCode itself.
@@ -45,6 +46,8 @@ While a pane has not run its first prompt, its model display follows the machine
 One pane can reset the other's context from inside its own pane: `peer-chat compact` summarizes the peer's session in place, `peer-chat new-session` puts the peer on a fresh session (it remembers nothing afterwards — the next message must carry the full briefing). Both refuse unless the peer sits on an idle composer, and both report the peer's tab when done.
 
 That control right belongs to the side chosen with `peer-room -c left|right|both` at creation (default: left); it is recorded as the `@peer-control` pane option, and `peer-room list` shows the side per room. The typical shape is a lead pane on an expensive model delegating to a cheaper worker pane: a new task starts with `peer-chat new-session` plus a briefing, and `peer-chat compact` when one long task bloats the worker.
+
+`/peer-lead`, typed in the lead pane, is that shape's entry point: the pane's agent becomes the lead — decomposing, briefing, reviewing, committing — and the peer pane becomes the worker. Run it in the session where the work was already discussed; the command assigns the role, not the task.
 
 ## Esc
 
