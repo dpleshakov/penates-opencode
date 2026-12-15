@@ -47,7 +47,7 @@ One pane can reset the other's context from inside its own pane: `peer-chat comp
 
 That control right belongs to the side chosen with `peer-room -c left|right|both` at creation (default: left); it is recorded as the `@peer-control` pane option, and `peer-room list` shows the side per room. The typical shape is a lead pane on an expensive model delegating to a cheaper worker pane: a new task starts with `peer-chat new-session` plus a briefing, and `peer-chat compact` when one long task bloats the worker.
 
-`/peer-lead`, typed in the lead pane, is that shape's entry point: the pane's agent becomes the lead — decomposing, briefing, reviewing, committing — and the peer pane becomes the worker. Type it in the pane that holds the control right (see Context control): the lead's `new-session` and `compact` refuse from any other pane. Run it in the session where the work was already discussed; the command assigns the role, not the task.
+`/peer-lead`, typed in the lead pane, is that shape's entry point: the pane's agent becomes the lead — decomposing, briefing, reviewing — and the peer pane becomes the worker, which writes and commits each task; the lead reads every commit and checks the whole branch once at the end. Type it in the pane that holds the control right (see Context control): the lead's `new-session` and `compact` refuse from any other pane. Run it in the session where the work was already discussed; the command assigns the role, not the task.
 
 ## Esc
 

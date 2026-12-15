@@ -1,5 +1,5 @@
 id: peer-chat
-version: 0.6.1
+version: 0.7.0
 description: Two OpenCode agents in one tmux window exchanging messages typed into each other's composer, with the /peer-lead command that assigns the lead role
 tags: [skill, tmux]
 vars: []
