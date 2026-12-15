@@ -1,5 +1,5 @@
 id: peer-chat
-version: 0.3.1
+version: 0.4.0
 description: Two OpenCode agents in one tmux window exchanging messages typed into each other's composer
 tags: [skill, tmux]
 vars: []

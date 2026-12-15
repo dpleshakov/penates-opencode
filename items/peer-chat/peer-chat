@@ -47,7 +47,8 @@ Exit codes:
   2    peer state is not known-clean: submission unconfirmed, or cleanup could
        not restore the composer; do NOT resend — inspect the peer pane
   130  interrupted before anything was typed; an interrupt after typing is
-        reported as 1 or 2 through the same cleanup
+        reported as 1 or 2 — once Enter was sent it is always 2, and no
+        cleanup runs inside the accept window
 """
 
 from __future__ import annotations
@@ -562,9 +563,12 @@ def cleanup_owned(target: str, attempted: str, sh=tmux) -> bool:
 
 
 def send_message(target: str, body: str, expected_command: str, sh=tmux) -> None:
-    """Type the body in verified chunks, then submit. On any unconfirmed
-    step it removes what it typed before reporting, so the peer composer is
-    never knowingly left holding this send's text."""
+    """Type the body in verified chunks, then submit. It removes what it
+    typed on every failure it can observe before Enter; inside the accept
+    window nothing is cleaned — a backspace queued behind the submit
+    could race it — and after the window only a draft still provably on
+    screen is cleaned. The peer composer may knowingly be left holding
+    this send's text."""
     marker = probe_marker(body)
     width = composer_width(capture_lines(target, sh)) or 80
     budget = max(
@@ -622,9 +626,11 @@ def send_message(target: str, body: str, expected_command: str, sh=tmux) -> None
             else:
                 stable_since = None
             if time.monotonic() > deadline:
-                # The draft has stayed on screen for the whole window: the
-                # one outcome after Enter that may still end in a cleanup.
-                phase = "unsubmitted"
+                # The accept window expired without a stable confirmed
+                # state. Whatever the re-read shows decides the report:
+                # a draft still on screen is the one outcome after Enter
+                # that may still end in a cleanup.
+                phase = "accept timeout"
                 raise Ambiguous("peer composer did not confirm the submit")
             time.sleep(POLL_INTERVAL)
     except BaseException as err:
@@ -645,17 +651,18 @@ def send_message(target: str, body: str, expected_command: str, sh=tmux) -> None
                 f"{phase}: submit sent, outcome unknown ({reason}) — "
                 "delivery possible; do not resend"
             ) from None
-        if phase == "unsubmitted":
-            # The window closed on a draft; only a draft still on screen now
-            # proves the submit did not go through.
+        if phase == "accept timeout":
+            # The window closed without a confirmed state; only a draft
+            # still on screen now proves the submit did not go through.
             try:
                 state, _ = peer_state(target, sh)
             except (Exception, KeyboardInterrupt):
                 state = "unknown"
             if state != "draft":
+                confidence = "likely" if state in ("empty", "busy") else "possible"
                 raise Ambiguous(
                     f"{phase}: submit sent, composer {state} — delivery "
-                    "likely but unconfirmed; do not resend"
+                    f"{confidence} but unconfirmed; do not resend"
                 ) from err
         cleaned = False
         interrupted_during_cleanup = False

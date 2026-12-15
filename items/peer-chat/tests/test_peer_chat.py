@@ -376,11 +376,11 @@ class ResolveTargetTest(unittest.TestCase):
         self.assertIn("not inside a tmux pane", str(ctx.exception))
 
 
-def enter_in_flight(failure: BaseException, base: type = FakeTmux):
+def enter_in_flight(failure: BaseException):
     """A peer whose Enter waits in the pty and whose first screen read after
     it raises `failure`: the screen still shows the draft while the message
     may land a moment later."""
-    class BlindedWithEnterInFlight(base):
+    class BlindedWithEnterInFlight(FakeTmux):
         armed = False
         fired = False
 
@@ -447,31 +447,42 @@ class TransactionTest(unittest.TestCase):
 
     def test_unreadable_screen_at_the_accept_timeout_is_ambiguous(self):
         # The window closes on a swallowed Enter, and the very read meant to
-        # confirm the draft fails: unknown, so nothing is cleaned.
-        fake = FakeTmux()
-        fake.swallow_enter = True
-        real = pc.peer_state
-        reads = []
-
-        def state(*args, **kwargs):
-            if fake.enter_sent:
-                reads.append(1)
-                if len(reads) == 2:  # the handler's read, after the timeout
-                    raise RuntimeError("capture-pane failed")
-            return real(*args, **kwargs)
-
-        clock = itertools.count(1.0, 1.0)  # every call a second later
-        with (
-            mock.patch.object(pc, "peer_state", side_effect=state),
-            mock.patch.object(pc.time, "monotonic", side_effect=lambda: next(clock)),
+        # confirm the draft fails — a broken capture or a Ctrl+C — so the
+        # outcome is unknown and nothing is cleaned.
+        for failure in (
+            RuntimeError("capture-pane failed"),
+            KeyboardInterrupt(),
         ):
-            with self.assertRaises(pc.Ambiguous) as ctx:
-                pc.send_message(
-                    "%9", "Chat from alpha: a short message", "opencode", sh=fake
-                )
-        self.assertIn("do not resend", str(ctx.exception))
-        self.assertFalse(cleaned_after_enter(fake))
-        self.assertEqual(fake.submitted, [])  # Enter really was swallowed
+            with self.subTest(failure=type(failure).__name__):
+                fake = FakeTmux()
+                fake.swallow_enter = True
+                real = pc.peer_state
+                reads = []
+
+                def state(*args, **kwargs):
+                    if fake.enter_sent:
+                        reads.append(1)
+                        if len(reads) == 2:  # the handler's read, after the timeout
+                            raise failure
+                    return real(*args, **kwargs)
+
+                clock = itertools.count(1.0, 1.0)  # every call a second later
+                with (
+                    mock.patch.object(pc, "peer_state", side_effect=state),
+                    mock.patch.object(
+                        pc.time, "monotonic", side_effect=lambda: next(clock)
+                    ),
+                ):
+                    with self.assertRaises(pc.Ambiguous) as ctx:
+                        pc.send_message(
+                            "%9",
+                            "Chat from alpha: a short message",
+                            "opencode",
+                            sh=fake,
+                        )
+                self.assertIn("do not resend", str(ctx.exception))
+                self.assertFalse(cleaned_after_enter(fake))
+                self.assertEqual(fake.submitted, [])  # Enter really was swallowed
 
     def test_happy_path_multichunk_submits_clean_text(self):
         fake = FakeTmux()

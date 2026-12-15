@@ -29,7 +29,7 @@ If an agent was mid-turn when the room closed, its opencode can linger without a
 
 ## Delivering a stuck message
 
-The script removes what it typed on every failure it can observe, so a stuck draft is rare now: it appears only after an exit-2 failure (a submit that could not be confirmed, or a cleanup that could not finish). The draft shows as `Chat from <name>: …` in the peer's composer box. Press Enter in that pane to deliver it, or Ctrl+U to clear it.
+Before Enter is sent the script removes what it typed on every failure it can observe; after Enter it never cleans (a queued backspace could race the submit), so a stuck draft appears only after an exit-2 failure (a submit that could not be confirmed, or a cleanup that could not finish). The draft shows as `Chat from <name>: …` in the peer's composer box. Press Enter in that pane to deliver it, or Ctrl+U to clear it.
 
 A refusal before typing names its own fix: shell mode asks for Esc in the peer pane, plan mode for a switch back to build (shift+tab), a draft for patience. The messages are written for the operator; read them as given.
 
