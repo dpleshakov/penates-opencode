@@ -24,6 +24,9 @@ locks.
   update lands.
 - `shared` in `kit.yaml` lists the target files section and json contributions
   may write to; add entries as the first need appears.
+- peer-chat is mechanism: the transport, how to use it, and what an exchange
+  between agents is. Roles, hierarchy and rules of conduct belong to the prompts
+  that set a room up (such as `/peer-lead`), never to the skill.
 
 ## Branching
 
