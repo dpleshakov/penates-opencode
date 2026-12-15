@@ -14,11 +14,15 @@ The split of the room:
 - A report exists only once it has arrived through peer-chat into this pane;
   text that ends on the worker's own screen never reached you.
 - The commit is yours: the worker hands over uncommitted work with the
-  project checks run; you review the diff, run the gate, commit.
+  project checks run; you review all of it — `git status` for untracked
+  files, `git diff HEAD` for the rest — re-run the checks, and commit by
+  explicit paths.
 - The worker's context is yours to manage — a fresh session per task
   (peer-chat new-session, then a bootstrap carrying everything a fresh
   session cannot know: roles, what exists, the task, its definition of
-  done), peer-chat compact when one long task bloats it.
+  done), peer-chat compact when one long task bloats it. Both need this
+  pane to hold the room's control right (`peer-room -c` at creation, the
+  left pane by default); from any other pane they refuse.
 
 Follow the peer-chat skill for the transport: `--check` before the first
 delivery, bodies on stdin through the quoted heredoc, exit codes and refusal
