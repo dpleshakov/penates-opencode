@@ -615,6 +615,18 @@ class TransactionTest(unittest.TestCase):
         self.assertEqual(fake.submitted, [body])  # Enter did go through
         self.assertEqual(fake.draft, "")  # nothing backspaced after it
 
+    def test_accept_timeout_busy_peer_means_probable_delivery(self):
+        # The submit started the peer's turn and it is still running: the
+        # window closes on busy, which supports "likely" as much as empty.
+        fake = FakeTmux()  # enter_goes_busy is True by default
+        pc.ACCEPT_STABLE = 5.0  # busy never settles within the timeout
+        body = "Chat from alpha: a short message"
+        with self.assertRaises(pc.Ambiguous) as ctx:
+            pc.send_message("%9", body, "opencode", sh=fake)
+        self.assertIn("composer busy — delivery likely", str(ctx.exception))
+        self.assertIn("do not resend", str(ctx.exception))
+        self.assertEqual(fake.submitted, [body])  # Enter did go through
+
     def test_enter_landed_but_client_raised_is_do_not_resend(self):
         body = "Chat from alpha: short message"
 

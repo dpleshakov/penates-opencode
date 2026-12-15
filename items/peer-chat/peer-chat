@@ -47,9 +47,9 @@ Exit codes:
   2    peer state is not known-clean: submission unconfirmed, or cleanup could
        not restore the composer; do NOT resend — inspect the peer pane
   130  interrupted outside the send — before anything was typed, or after a
-       confirmed delivery while the peer tab was read; an interrupt inside
-       the send once Enter was sent is always 2 — nothing is cleaned after
-       Enter
+       confirmed delivery while the report was assembled; an interrupt
+       inside the send once Enter was sent is always 2 — nothing is cleaned
+       after Enter
 """
 
 from __future__ import annotations
