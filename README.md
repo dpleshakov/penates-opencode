@@ -46,8 +46,7 @@ tool itself.
   that types a message into the peer pane's composer, the skill both agents
   follow, with its tests, and the `/peer-lead` command that assigns the room's
   lead role with one preset prompt. Requires `tmux` and `python3`; after
-  install, symlink
-  the two scripts into `~/.local/bin`. A variation of
+  install, symlink the two scripts into `~/.local/bin`. A variation of
   [two-agent-chat](https://github.com/umputun/agterm/tree/master/cookbook/two-agent-chat)
   from the agterm cookbook, rebuilt for tmux and OpenCode.
 - **pr** — a fixed, copy-ready format for pull request titles and descriptions:
