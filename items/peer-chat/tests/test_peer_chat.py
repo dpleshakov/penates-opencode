@@ -142,7 +142,8 @@ class FakeTmux:
             self.enter_lag -= 1
             if self.enter_lag == 0:
                 self.pending_enter = False
-                self._submit()
+                if not self.swallow_enter:
+                    self._submit()
 
     def _submit(self) -> None:
         self.submitted.append(self.draft)
@@ -394,8 +395,8 @@ def enter_in_flight(failure: BaseException):
 
     fake = BlindedWithEnterInFlight()
     fake.enter_lag = 3
-    # The peer stays idle after the message lands: that is the shape in which
-    # an emptied composer reads as a confirmed cleanup.
+    # The peer stays idle after the message lands — the shape a cleanup
+    # would have misread as confirmed.
     fake.enter_goes_busy = False
     return fake
 
@@ -432,18 +433,27 @@ class TransactionTest(unittest.TestCase):
             self.addCleanup(setattr, pc, name, getattr(pc, name))
             setattr(pc, name, value)
 
-    def test_interrupt_right_after_enter_is_ambiguous_and_cleans_nothing(self):
+    def test_failure_right_after_enter_is_ambiguous_and_cleans_nothing(self):
         # Enter sits in the pty, not yet read: the screen still shows the
         # draft, yet cleaning it would queue behind a message that lands
-        for failure in (KeyboardInterrupt(), RuntimeError("capture-pane failed")):
-            fake = enter_in_flight(failure)
-            body = "Chat from alpha: a short message"
-            with self.assertRaises(pc.Ambiguous) as ctx:
-                pc.send_message("%9", body, "opencode", sh=fake)
-            self.assertIn("do not resend", str(ctx.exception))
-            self.assertFalse(cleaned_after_enter(fake))
-            catches_up(fake)
-            self.assertEqual(fake.submitted, [body])  # the message did land
+        for failure, reason in (
+            (KeyboardInterrupt(), "interrupted"),
+            (RuntimeError("capture-pane failed"), "capture-pane failed"),
+        ):
+            with self.subTest(reason=reason):
+                fake = enter_in_flight(failure)
+                body = "Chat from alpha: a short message"
+                with self.assertRaises(pc.Ambiguous) as ctx:
+                    pc.send_message("%9", body, "opencode", sh=fake)
+                self.assertIn(
+                    f"accept: submit sent, outcome unknown ({reason})",
+                    str(ctx.exception),
+                )
+                self.assertIn("do not resend", str(ctx.exception))
+                self.assertIsNone(ctx.exception.__cause__)  # the cause is in the text
+                self.assertFalse(cleaned_after_enter(fake))
+                catches_up(fake)
+                self.assertEqual(fake.submitted, [body])  # the message did land
 
     def test_unreadable_screen_at_the_accept_timeout_is_ambiguous(self):
         # The window closes on a swallowed Enter, and the very read meant to
@@ -481,6 +491,11 @@ class TransactionTest(unittest.TestCase):
                             sh=fake,
                         )
                 self.assertIn("do not resend", str(ctx.exception))
+                self.assertIn("accept timeout", str(ctx.exception))
+                self.assertIn(
+                    "composer unknown — delivery possible", str(ctx.exception)
+                )
+                self.assertNotIn("likely", str(ctx.exception))
                 self.assertFalse(cleaned_after_enter(fake))
                 self.assertEqual(fake.submitted, [])  # Enter really was swallowed
 
@@ -619,16 +634,46 @@ class TransactionTest(unittest.TestCase):
         self.assertIn("do not resend", str(ctx.exception))
         self.assertEqual(fake.submitted, [body])  # Enter really landed
 
-    def test_swallowed_enter_is_cleaned_and_safe_to_retry(self):
+    def test_swallowed_enter_is_ambiguous_and_left_in_place(self):
+        # The window closes on a draft. Enter may still sit in the pty, so
+        # the draft proves nothing: nothing is cleaned, exit 2, and the
+        # report names the way to clear the draft by hand.
         fake = FakeTmux()
         fake.swallow_enter = True
-        with self.assertRaises(pc.Refused) as ctx:
-            pc.send_message(
-                "%9", "Chat from alpha: a short message", "opencode", sh=fake
-            )
-        self.assertIn("safe to retry", str(ctx.exception))
+        body = "Chat from alpha: a short message"
+        with self.assertRaises(pc.Ambiguous) as ctx:
+            pc.send_message("%9", body, "opencode", sh=fake)
+        self.assertIn("composer draft — delivery possible", str(ctx.exception))
+        self.assertIn(
+            "do not resend; Ctrl+U in the peer pane clears the draft",
+            str(ctx.exception),
+        )
+        self.assertNotIn("likely", str(ctx.exception))
+        self.assertFalse(cleaned_after_enter(fake))
         self.assertEqual(fake.submitted, [])
-        self.assertEqual(fake.draft, "")
+        self.assertEqual(fake.draft, body)  # left exactly as typed
+
+    def test_enter_outliving_the_accept_window_cleans_nothing(self):
+        # Enter waits in the pty past the whole window: the screen shows the
+        # draft, the message may still land, and an emptied composer would
+        # read as a confirmed cleanup — so nothing is cleaned and the report
+        # says "possible", never "safe to retry".
+        fake = FakeTmux()
+        fake.enter_lag = 5  # lands a few reads after the window has closed
+        fake.enter_goes_busy = False
+        # every call a second later: the window closes on its first poll
+        clock = itertools.count(1.0, 1.0)
+        with mock.patch.object(pc.time, "monotonic", side_effect=lambda: next(clock)):
+            with self.assertRaises(pc.Ambiguous) as ctx:
+                pc.send_message(
+                    "%9", "Chat from alpha: a short message", "opencode", sh=fake
+                )
+        self.assertIn("accept timeout", str(ctx.exception))
+        self.assertIn("composer draft — delivery possible", str(ctx.exception))
+        self.assertFalse(cleaned_after_enter(fake))
+        self.assertEqual(fake.submitted, [])  # Enter still in the pty
+        catches_up(fake)
+        self.assertEqual(len(fake.submitted), 1)  # it lands later, untouched
 
     def test_busy_mid_send_leaves_the_peer_composer_untouched(self):
         fake = FakeTmux()

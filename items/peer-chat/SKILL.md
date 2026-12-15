@@ -111,7 +111,8 @@ Exit codes mean:
 
 Never blind-retry after `2`, and never try to clean up the peer composer
 yourself (no backspace batches, no Ctrl+U into the peer pane): the script
-already removes exactly what it typed on every clean failure.
+removes exactly what it typed on every failure before Enter; after Enter it
+removes nothing — that is what exit `2` reports.
 
 ## Peer session control
 
