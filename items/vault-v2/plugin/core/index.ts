@@ -5,9 +5,31 @@
  */
 
 export type { Entry, TopicInfo } from "./document.ts"
-export { canon, detectWsl, gitRoot } from "./git.ts"
+export type {
+  DreamProgram,
+  DreamSelection,
+  DreamStamp,
+  DreamTopicRef,
+  SessionRow,
+} from "./dream.ts"
+export {
+  DREAMS_FILE,
+  DREAM_LOG_TEMPLATE,
+  dreamSourceIds,
+  formatStamp,
+  lastDream,
+  parseDreamStamps,
+  renderDreamProgram,
+  selectDreamSessions,
+  serializeStamp,
+  stampMillis,
+  stampTime,
+} from "./dream.ts"
 export type { LockOptions } from "./fs.ts"
+export { canon, detectWsl, gitRoot } from "./git.ts"
 export type { PocketHint } from "./pocket.ts"
+export type { ReviewFinding, ReviewInput, ReviewPocket, ReviewCode } from "./review.ts"
+export { renderReview, reviewFindings } from "./review.ts"
 export { SEARCH_LIMIT, renderSearch, type SearchHit, type SearchOptions, type SearchResults } from "./search.ts"
 export { KINDS, STATUSES, STATUS_WORDS, type Kind, type Status } from "./text.ts"
 export {

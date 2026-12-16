@@ -5,7 +5,7 @@
  * assert), the tests run this on plain node.
  */
 
-import { KINDS, STATUSES, Vault, VaultError, renderSearch, type WriteInput } from "./core/index.ts"
+import { KINDS, STATUSES, Vault, VaultError, renderReview, renderSearch, type SessionRow, type WriteInput } from "./core/index.ts"
 
 /** The session as the API hands it over: an id, an optional parent, and the
  * location the conversation sits in. */
@@ -82,8 +82,92 @@ export async function writeVault(input: unknown, session: SessionFacts, vault: V
   return lines.join("\n")
 }
 
+/** What the adapter asks the host with: the query fields flat at the top,
+ * in the encoded shapes the API decodes — `archived` as `"true"`/`"false"`,
+ * the root-session filter as `"null"`. Each page comes back as `{ data,
+ * cursor: { next? } }`. */
+export type SessionList = (query: Record<string, unknown>) => Promise<unknown>
+
+/** Epoch millis out of whatever the wire carries: a number, a Date, an ISO
+ * string. Null when there is nothing readable. */
+export function timeMillis(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value
+  if (value instanceof Date) return value.getTime()
+  if (typeof value === "string") {
+    const ms = Date.parse(value)
+    return Number.isNaN(ms) ? null : ms
+  }
+  return null
+}
+
+/** One listed session, flattened for the dream selection; null for an item
+ * without an id. `archived` is the walk that produced the row — the
+ * archive filter is the definition of closed. */
+export function normalizeSession(raw: unknown, archived: boolean): SessionRow | null {
+  const item = fields(raw)
+  if (typeof item.id !== "string" || item.id === "") return null
+  const time = fields(item.time)
+  const location = fields(item.location)
+  const title = typeof item.title === "string" && item.title.trim() !== "" ? item.title : undefined
+  const directory = typeof location.directory === "string" && location.directory !== "" ? location.directory : undefined
+  return {
+    id: item.id,
+    title,
+    directory,
+    topLevel: item.parentID === undefined || item.parentID === null,
+    archived,
+    updated: timeMillis(time.updated) ?? 0,
+    archivedAt: timeMillis(time.archived),
+  }
+}
+
+/** The listing hands over the newest fifty when no limit is set; a dream
+ * still has to see the old sessions, so the cursor is followed to the end.
+ * One walk per archive filter: the cursor carries its page's filters. */
+const LIST_PAGE_CEILING = 1000
+
+export async function walkSessions(list: SessionList, archived: boolean): Promise<SessionRow[]> {
+  const rows: SessionRow[] = []
+  let cursor: string | undefined
+  for (let page = 0; ; page++) {
+    if (page >= LIST_PAGE_CEILING) {
+      throw new VaultError("invalid-input", "the session listing does not converge; stopped after 1000 pages")
+    }
+    const raw = await list(cursor === undefined ? { parentID: "null", archived: archived ? "true" : "false" } : { cursor })
+    const body = fields(raw)
+    const items = Array.isArray(body.data) ? body.data : []
+    for (const item of items) {
+      const row = normalizeSession(item, archived)
+      if (row !== null) rows.push(row)
+    }
+    const next = fields(body.cursor).next
+    if (typeof next !== "string" || next === "") return rows
+    cursor = next
+  }
+}
+
+/** `vault.review`: the mechanical findings, read-only, nothing asserted. */
+export async function reviewVault(_input: unknown, _session: SessionFacts, vault: Vault, _list: SessionList): Promise<string> {
+  return renderReview(await vault.review())
+}
+
+/** `vault.dream`: the program — or, with `done`, the stamp that closes one. */
+export async function dreamVault(input: unknown, session: SessionFacts, vault: Vault, list: SessionList): Promise<string> {
+  const done = fields(input).done
+  if (done !== undefined && done !== null) {
+    if (typeof done !== "string" || done.trim() === "") {
+      throw new VaultError("invalid-input", "done must be a non-empty string: one line on what the dream did")
+    }
+    const result = await vault.dream({ done, source: session.id })
+    return `stamped: ${result.path}`
+  }
+  const rows = [...(await walkSessions(list, true)), ...(await walkSessions(list, false))]
+  return vault.dreamProgram({ rows, caller: session.id })
+}
+
 /** One tool the plugin registers: its contract as data, its mechanics as a
- * function of the call, the session and the vault. */
+ * function of the call, the session, the vault — and the session listing
+ * the dream walks. */
 export interface ToolSpec {
   readonly name: string
   readonly description: string
@@ -91,7 +175,7 @@ export interface ToolSpec {
   readonly input: Record<string, unknown>
   /** The permission action asserted before the run; undefined — none. */
   readonly action?: "memory"
-  readonly run: (input: unknown, session: SessionFacts, vault: Vault) => Promise<string>
+  readonly run: (input: unknown, session: SessionFacts, vault: Vault, list: SessionList) => Promise<string>
 }
 
 const READ_INPUT = {
@@ -133,13 +217,31 @@ const WRITE_INPUT = {
   additionalProperties: false,
 }
 
+const REVIEW_INPUT = {
+  type: "object",
+  properties: {},
+  additionalProperties: false,
+}
+
+const DREAM_INPUT = {
+  type: "object",
+  properties: {
+    done: { type: "string", description: "One line on what the dream did; passing it stamps the dream instead of printing the program." },
+  },
+  additionalProperties: false,
+}
+
 const READ_DESCRIPTION = `Read the vault — the agent's own cross-session memory. With no argument, the start view: every pocket, and the global pocket one line per topic. With a pocket, that pocket's view: every topic with its summary and recent entries.`
 
 const SEARCH_DESCRIPTION = `Text search across every pocket of the vault — summaries, prose cores and dated entries. Terms combine with and, whatever the case. Hits carry their pocket, topic and the matching line.`
 
 const WRITE_DESCRIPTION = `Write one dated entry into the vault — your memory, kept for your next session. Rules of form, hard. The entry is an event in past tense: what happened, what was learned, decided or rejected — never present-tense status, and no status words (unreleased, currently, as of, local-only and their kin): they rot, an event does not. The tool stamps the date; a date the text opens with is honored only in the past — an event has already happened. Never secrets: a secret-looking text is written with a warning you act on. kind is the topic file's fate — memory (kept), docs (a maintained document), todo (dies on its expires date, which is required, YYYY-MM-DD, not past). An unknown pocket is refused with the existing pockets and the closest spellings; pass create: true only when starting that pocket deliberately. summary, when you have one, is the line the views show for the topic.`
 
-/** The three tools, in the order the plugin registers them. */
+const REVIEW_DESCRIPTION = `Mechanical review of the vault, read-only. Marks what a machine can see: expired todos and todos without an expires date, twin pockets (two pockets sharing one git remote, or one name a prefix of another), topics without a summary, files without a header the tool can read, entry lines that carry no date, views grown over their line ceilings. It never decides — merging, rewriting or deleting a finding is the dream's judgment.`
+
+const DREAM_DESCRIPTION = `The dream program — the consolidation brief. Prints the last dream's date and what it did, the top-level sessions closed (archived) since it, the top-level sessions still open with no /done — a listing is not work, and what to do with them is the dream agent's decision — the topics whose header says updated since the last dream, and the review findings. Stamped sessions and the dreaming session itself are subtracted, so a dream never lists itself. With done, stamps the dream instead: one line in the dream log at the vault root, tagged with this session's id.`
+
+/** The five tools, in the order the plugin registers them. */
 export const TOOL_SPECS: readonly ToolSpec[] = [
   { name: "read", description: READ_DESCRIPTION, input: READ_INPUT, run: readVault },
   { name: "search", description: SEARCH_DESCRIPTION, input: SEARCH_INPUT, run: searchVault },
@@ -149,5 +251,13 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     input: WRITE_INPUT,
     action: "memory",
     run: writeVault,
+  },
+  { name: "review", description: REVIEW_DESCRIPTION, input: REVIEW_INPUT, run: reviewVault },
+  {
+    name: "dream",
+    description: DREAM_DESCRIPTION,
+    input: DREAM_INPUT,
+    action: "memory",
+    run: dreamVault,
   },
 ]

@@ -138,11 +138,11 @@ test("null through the adapter clears: the draft mark, the summary, an expires",
 test("the tool specs are data: names, the one assert, schemas tied to the core lists", () => {
   assert.deepEqual(
     TOOL_SPECS.map((tool) => tool.name),
-    ["read", "search", "write"],
+    ["read", "search", "write", "review", "dream"],
   )
   assert.deepEqual(
     TOOL_SPECS.map((tool) => tool.action ?? null),
-    [null, null, "memory"],
+    [null, null, "memory", null, "memory"],
   )
   const write = TOOL_SPECS[2]
   const properties = (write.input as { properties: Record<string, { enum?: unknown[]; type?: unknown }> }).properties
@@ -155,5 +155,15 @@ test("the tool specs are data: names, the one assert, schemas tied to the core l
   assert.deepEqual((write.input as { required: string[] }).required, ["pocket", "topic", "kind", "text"])
   for (const rule of [/past tense/, /status words/, /Never secrets/, /expires/, /create: true/]) {
     assert.match(write.description, rule)
+  }
+  // review takes nothing; dream takes one optional line.
+  assert.deepEqual(TOOL_SPECS[3].input, { type: "object", properties: {}, additionalProperties: false })
+  const dream = TOOL_SPECS[4]
+  assert.deepEqual((dream.input as { properties: Record<string, unknown> }).properties.done.type, "string")
+  for (const rule of [/read-only/, /twin pockets/, /never decides/]) {
+    assert.match(TOOL_SPECS[3].description, rule)
+  }
+  for (const rule of [/archived/, /no \/done/, /a listing is not work/, /never lists itself/]) {
+    assert.match(dream.description, rule)
   }
 })

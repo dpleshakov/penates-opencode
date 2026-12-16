@@ -104,8 +104,12 @@ test("the nudge text names the moment and the tool; the removal list is pinned",
     "vault_read",
     "vault_search",
     "vault_write",
+    "vault_review",
+    "vault_dream",
     "vault.read",
     "vault.search",
     "vault.write",
+    "vault.review",
+    "vault.dream",
   ])
 })

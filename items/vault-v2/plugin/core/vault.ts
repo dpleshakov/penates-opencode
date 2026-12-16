@@ -1,8 +1,8 @@
 /**
  * The vault: the agent's own memory, one directory per pocket, one file per
  * topic. This is the whole mechanics — pockets, headers, entries, views,
- * search, the pocket hint — and imports nothing from the plugin SDK; the
- * adapter in the plugin's entry file does.
+ * search, the pocket hint, the dream log and the review — and imports
+ * nothing from the plugin SDK; the adapter in the plugin's entry file does.
  */
 
 import { readdir } from "node:fs/promises"
@@ -19,6 +19,20 @@ import {
   setHeader,
   type Document,
 } from "./frontmatter.ts"
+import {
+  DREAMS_FILE,
+  DREAM_LOG_TEMPLATE,
+  dreamSourceIds,
+  lastDream,
+  parseDreamStamps,
+  renderDreamProgram,
+  selectDreamSessions,
+  serializeStamp,
+  stampTime,
+  type DreamStamp,
+  type DreamTopicRef,
+  type SessionRow,
+} from "./dream.ts"
 import { detectWsl, folderRoot, gitRemote, gitRoot } from "./git.ts"
 import {
   POCKET_META_FILE,
@@ -54,6 +68,7 @@ import {
   renderStartView,
   type ViewOptions,
 } from "./view.ts"
+import { reviewFindings, type ReviewFinding, type ReviewPocket } from "./review.ts"
 
 export type VaultErrorCode =
   | "invalid-name"
@@ -229,6 +244,88 @@ export class Vault {
     const topics: TopicInfo[] = []
     for (const pocket of await this.listPockets()) topics.push(...(await this.readTopics(pocket)))
     return searchTopics(topics, query, options.limit ?? SEARCH_LIMIT)
+  }
+
+  /** The mechanical review: expired and undated todos, twin pockets,
+   * files that disagree with their representation, views over the ceilings.
+   * Reads only — nothing is written, nothing is decided. */
+  async review(): Promise<ReviewFinding[]> {
+    return reviewFindings({ root: this.root, pockets: await this.pocketBundles(), today: this.today() })
+  }
+
+  /** Every pocket read once: its topics and its metadata, as the review
+   * and the dream program both weigh them. */
+  private async pocketBundles(): Promise<ReviewPocket[]> {
+    const bundles: ReviewPocket[] = []
+    for (const pocket of await this.listPockets()) {
+      bundles.push({
+        pocket,
+        directory: this.pocketDir(pocket),
+        topics: await this.readTopics(pocket),
+        meta: parsePocketMeta(await readText(join(this.pocketDir(pocket), POCKET_META_FILE))),
+      })
+    }
+    return bundles
+  }
+
+  /** Stamps the dream: one line in `_dreams.md` at the vault root, tagged
+   * with the dreaming session's id — the next program subtracts it, so a
+   * dream never lists itself or its predecessors. The summary is flattened
+   * to one line: the log is read line by line, by the next dreams. */
+  async dream(input: { done: string; source?: string }): Promise<{ path: string; line: string }> {
+    const done = typeof input.done === "string" ? input.done.replace(/\s+/g, " ").trim() : ""
+    if (done === "") throw new VaultError("invalid-input", "done is missing: stamp the dream with one line on what it did")
+    const path = join(this.root, DREAMS_FILE)
+    const now = this.clock()
+    const stamp: DreamStamp = {
+      date: formatDate(now),
+      time: stampTime(now),
+      summary: done,
+      source: input.source?.trim() || undefined,
+    }
+    const line = serializeStamp(stamp)
+    await ensureDirectory(this.root)
+    await exclusive(path, () =>
+      withLock(
+        path,
+        async () => {
+          const existing = await readText(path)
+          const text = existing ?? DREAM_LOG_TEMPLATE
+          await writeFileAtomic(path, `${text.endsWith("\n") ? text : `${text}\n`}${line}\n`)
+        },
+        this.lock,
+      ),
+    )
+    return { path, line }
+  }
+
+  /** The dream program: the last dream, the closed sessions to replay, the
+   * ones still open — shown, not counted —, the topics updated since, and
+   * the review findings. The rows come from the adapter's native listing;
+   * everything here reads the vault read-only, once. */
+  async dreamProgram(input: { rows: readonly SessionRow[]; caller?: string }): Promise<string> {
+    const stamps = parseDreamStamps((await readText(join(this.root, DREAMS_FILE))) ?? "")
+    const last = lastDream(stamps)
+    const exclude = dreamSourceIds(stamps)
+    if (input.caller !== undefined) exclude.add(input.caller)
+    const selection = selectDreamSessions(input.rows, { last: last?.ms ?? null }, exclude)
+    const since = last?.stamp.date ?? null
+    const bundles = await this.pocketBundles()
+    const topics: DreamTopicRef[] = []
+    for (const bundle of bundles) {
+      for (const topic of bundle.topics) {
+        if (topic.updated !== undefined && (since === null || topic.updated >= since)) {
+          topics.push({ pocket: topic.pocket, topic: topic.topic, updated: topic.updated })
+        }
+      }
+    }
+    return renderDreamProgram({
+      root: this.root,
+      last,
+      selection,
+      topics,
+      findings: reviewFindings({ root: this.root, pockets: bundles, today: this.today() }),
+    })
   }
 
   /**

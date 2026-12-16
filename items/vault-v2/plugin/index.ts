@@ -7,7 +7,7 @@
 
 import { Plugin } from "@opencode/plugin"
 
-import { NAMESPACE_DESCRIPTION, TOOL_SPECS, isTopLevel, sessionFactsOf } from "./adapter.ts"
+import { NAMESPACE_DESCRIPTION, TOOL_SPECS, isTopLevel, sessionFactsOf, type SessionList } from "./adapter.ts"
 import { NUDGE_TEXT, SessionTracker, frozenView, guardVaultCall, noteToolCall, removeVaultTools, shouldNudge } from "./hooks.ts"
 import { Vault, defaultVaultRoot } from "./core/index.ts"
 import { allowVaultMemory } from "./plan.ts"
@@ -17,6 +17,11 @@ export default Plugin.define({
   async setup(ctx) {
     const vault = new Vault({ root: defaultVaultRoot() })
     const tracker = new SessionTracker()
+
+    // The dream's session listing: the host's native list, walked page by
+    // page inside the adapter.
+    const list: SessionList = (query) =>
+      (ctx.session.list as unknown as (input: Record<string, unknown>) => Promise<unknown>)(query)
 
     await ctx.tool.transform((editor) => {
       editor.namespace({ name: "vault", description: NAMESPACE_DESCRIPTION })
@@ -39,7 +44,7 @@ export default Plugin.define({
                 save: [vault.root],
               })
             }
-            const content = await tool.run(input, session, vault)
+            const content = await tool.run(input, session, vault, list)
             // A landed write is the one thing that silences the nudge; a
             // session the context hook never saw has no state to mark.
             const state = tracker.peek(context.sessionID)

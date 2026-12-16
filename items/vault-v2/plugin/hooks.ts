@@ -16,9 +16,13 @@ export const VAULT_TOOL_IDS = [
   "vault_read",
   "vault_search",
   "vault_write",
+  "vault_review",
+  "vault_dream",
   "vault.read",
   "vault.search",
   "vault.write",
+  "vault.review",
+  "vault.dream",
 ] as const
 
 /** Tools whose completed calls count as work that changed something. */
