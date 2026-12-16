@@ -6,10 +6,9 @@
  */
 
 import type { TopicInfo } from "./document.ts"
-import { entryDate } from "./document.ts"
 import type { PocketMeta } from "./pocket.ts"
 import { dateProblem } from "./text.ts"
-import { POCKET_VIEW_LINES, RECENT_ENTRIES, START_VIEW_LINES, clip, renderPocketView, renderStartView } from "./view.ts"
+import { POCKET_VIEW_LINES, RECENT_ENTRIES, START_VIEW_LINES, renderPocketView, renderStartView } from "./view.ts"
 
 export type ReviewCode =
   | "expired-todo"
@@ -17,7 +16,6 @@ export type ReviewCode =
   | "unreadable-expires"
   | "topic-without-summary"
   | "unreadable-header"
-  | "undated-entry"
   | "twin-pockets"
   | "view-size"
 
@@ -41,10 +39,6 @@ export interface ReviewInput {
   today: string
 }
 
-/** A continuation line that opens a list item of its own: it reads as an
- * entry but carries no date, so the views fold it into the entry above. */
-const UNDATED_LINE = /^[-*][ \t]\S/
-
 function topicFindings(bundle: ReviewPocket, today: string): ReviewFinding[] {
   const findings: ReviewFinding[] = []
   for (const topic of bundle.topics) {
@@ -60,14 +54,6 @@ function topicFindings(bundle: ReviewPocket, today: string): ReviewFinding[] {
       findings.push({ code: "unreadable-header", message: `no readable header (${topic.doc.headerProblem}): ${where}` })
     } else if (topic.doc.header === null) {
       findings.push({ code: "unreadable-header", message: `no header at all: ${where}` })
-    }
-    for (const entry of topic.entries) {
-      for (const line of entry.lines.slice(1)) {
-        // A continuation that carries its own date is misnested, not
-        // undated — the fold into the entry above is the view's to show.
-        if (!UNDATED_LINE.test(line) || entryDate(line) !== null) continue
-        findings.push({ code: "undated-entry", message: `an entry line without a date (${clip(line)}): ${where}` })
-      }
     }
   }
   return findings

@@ -18,8 +18,8 @@ test("review marks what a machine can see in the files", async (t) => {
   await vault.write({ pocket: "global", topic: "due", kind: "todo", text: "the feed was read", expires: "2026-12-13" })
   setDay("2026-12-14")
   // Hand-written files the tool would refuse to create: a todo without an
-  // expires, a header it cannot read, a file without a header carrying an
-  // undated entry line.
+  // expires, a todo whose expires is not a date, a header it cannot read,
+  // a file without a header at all.
   await writeFile(
     join(root, "global", "loose.md"),
     "---\nkind: todo\n---\n\n- 2026-12-10 a todo without an expires\n",
@@ -29,11 +29,8 @@ test("review marks what a machine can see in the files", async (t) => {
     "---\nkind: todo\nexpires: soon\n---\n\n- 2026-12-10 a todo that never dies\n",
   )
   await writeFile(join(root, "global", "broken.md"), "---\nkind: memory\n@broken\n")
-  await writeFile(
-    join(root, "global", "bare.md"),
-    // The nested dated bullet is misnested, not undated — not reported.
-    "no header at all\n\n- 2026-12-11 an entry\n  - a sub-point\n  - 2026-12-12 a nested dated bullet\n",
-  )
+  await writeFile(join(root, "global", "broken.md"), "---\nkind: memory\n@broken\n")
+  await writeFile(join(root, "global", "bare.md"), "no header at all\n\n- 2026-12-11 an entry\n  - a list item inside the entry\n")
 
   const findings = await vault.review()
   const codes = (code: string) => findings.filter((finding) => finding.code === code).map((finding) => finding.message)
@@ -41,7 +38,6 @@ test("review marks what a machine can see in the files", async (t) => {
   assert.deepEqual(codes("todo-without-expires"), ["todo without expires: global/loose"])
   assert.deepEqual(codes("unreadable-expires"), ["todo with an unreadable expires (soon): global/soon"])
   assert.match(codes("unreadable-header").join("\n"), /no readable header \(the opening `---` has no closing `---`\): global\/broken/)
-  assert.deepEqual(codes("undated-entry"), ["an entry line without a date (- a sub-point): global/bare"])
   // Every topic without a summary is marked, the tool-written ones included:
   // the views show a first-line surrogate where the header is silent.
   const summaries = codes("topic-without-summary")

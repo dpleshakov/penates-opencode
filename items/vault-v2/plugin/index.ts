@@ -7,7 +7,7 @@
 
 import { Plugin } from "@opencode/plugin"
 
-import { NAMESPACE_DESCRIPTION, TOOL_SPECS, isTopLevel, sessionFactsOf, type SessionList } from "./adapter.ts"
+import { NAMESPACE_DESCRIPTION, TOOL_SPECS, isTopLevel, marksAsWrite, sessionFactsOf, type SessionList } from "./adapter.ts"
 import { NUDGE_TEXT, SessionTracker, frozenView, guardVaultCall, noteToolCall, removeVaultTools, shouldNudge } from "./hooks.ts"
 import { Vault, defaultVaultRoot } from "./core/index.ts"
 import { allowVaultMemory } from "./plan.ts"
@@ -46,9 +46,11 @@ export default Plugin.define({
             }
             const content = await tool.run(input, session, vault, list)
             // A landed write is the one thing that silences the nudge; a
-            // session the context hook never saw has no state to mark.
+            // session the context hook never saw has no state to mark,
+            // and a call that only read — a view, a search, a review, a
+            // dream program — landed nothing.
             const state = tracker.peek(context.sessionID)
-            if (state) state.wrote = true
+            if (state && marksAsWrite(tool.name, input)) state.wrote = true
             return { content }
           },
         })

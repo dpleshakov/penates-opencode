@@ -46,8 +46,10 @@ stays a file the tool can write into.
    into one. Twin pockets the review marks are your judgment: joined by
    rewriting into one of them, never by renaming directories.
 6. Distill — what turned canonical shrinks to gist: the undated core on
-   top of the topic file, dated events below; reword what the views show
-   with `vault.write` and its `summary`.
+   top of the topic file, dated events below — prose surgery on the file
+   itself. `vault.write` always carries its `text`: let the entry record
+   what the distillation found, and reword what the views show with
+   `summary`.
 7. Forget — a topic this dream did not re-date either matters — rewrite it
    — or is noise — delete it. Expired todos: confirm by renewing the
    expires date, or bury. A dream that only adds is not a dream — end at

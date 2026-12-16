@@ -151,6 +151,18 @@ export async function reviewVault(_input: unknown, _session: SessionFacts, vault
   return renderReview(await vault.review())
 }
 
+/** Whether this call landed memory in the vault: the one thing that
+ * silences the archive nudge. A stamped dream writes; the program, the
+ * views, the search and the review only read. */
+export function marksAsWrite(tool: string, input: unknown): boolean {
+  if (tool === "write") return true
+  if (tool === "dream") {
+    const done = fields(input).done
+    return typeof done === "string" && done.trim() !== ""
+  }
+  return false
+}
+
 /** `vault.dream`: the program — or, with `done`, the stamp that closes one. */
 export async function dreamVault(input: unknown, session: SessionFacts, vault: Vault, list: SessionList): Promise<string> {
   const done = fields(input).done
@@ -237,7 +249,7 @@ const SEARCH_DESCRIPTION = `Text search across every pocket of the vault — sum
 
 const WRITE_DESCRIPTION = `Write one dated entry into the vault — your memory, kept for your next session. Rules of form, hard. The entry is an event in past tense: what happened, what was learned, decided or rejected — never present-tense status, and no status words (unreleased, currently, as of, local-only and their kin): they rot, an event does not. The tool stamps the date; a date the text opens with is honored only in the past — an event has already happened. Never secrets: a secret-looking text is written with a warning you act on. kind is the topic file's fate — memory (kept), docs (a maintained document), todo (dies on its expires date, which is required, YYYY-MM-DD, not past). An unknown pocket is refused with the existing pockets and the closest spellings; pass create: true only when starting that pocket deliberately. summary, when you have one, is the line the views show for the topic.`
 
-const REVIEW_DESCRIPTION = `Mechanical review of the vault, read-only. Marks what a machine can see: expired todos and todos without an expires date, twin pockets (two pockets sharing one git remote, or one name a prefix of another), topics without a summary, files without a header the tool can read, entry lines that carry no date, views grown over their line ceilings. It never decides — merging, rewriting or deleting a finding is the dream's judgment.`
+const REVIEW_DESCRIPTION = `Mechanical review of the vault, read-only. Marks what a machine can see: expired todos and todos without an expires date, twin pockets (two pockets sharing one git remote, or one name a prefix of another), topics without a summary, files without a header the tool can read, views grown over their line ceilings. It never decides — merging, rewriting or deleting a finding is the dream's judgment.`
 
 const DREAM_DESCRIPTION = `The dream program — the consolidation brief. Prints the last dream's date and what it did, the top-level sessions closed (archived) since it, the top-level sessions still open with no /done — a listing is not work, and what to do with them is the dream agent's decision — the topics whose header says updated since the last dream, and the review findings. Stamped sessions and the dreaming session itself are subtracted, so a dream never lists itself. With done, stamps the dream instead: one line in the dream log at the vault root, tagged with this session's id.`
 

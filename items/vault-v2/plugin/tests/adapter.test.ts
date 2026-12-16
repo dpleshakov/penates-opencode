@@ -8,6 +8,7 @@ import { KINDS, STATUSES } from "../core/index.ts"
 import {
   TOOL_SPECS,
   isTopLevel,
+  marksAsWrite,
   readVault,
   searchVault,
   sessionFactsOf,
@@ -133,6 +134,21 @@ test("null through the adapter clears: the draft mark, the summary, an expires",
   await writeVault({ pocket: "p", topic: "m", kind: "memory", text: "second", expires: null }, session, vault)
   const memory = (await vault.listTopics("p")).find((topic) => topic.topic === "m")
   assert.equal(memory?.expires, undefined)
+})
+
+test("only a landed write or a stamped dream silences the nudge, across all five tools", () => {
+  const write = { pocket: "p", topic: "t", kind: "memory", text: "the scheme was fixed" }
+  for (const tool of TOOL_SPECS) {
+    if (tool.name === "write") {
+      assert.equal(marksAsWrite(tool.name, write), true, tool.name)
+    } else if (tool.name === "dream") {
+      assert.equal(marksAsWrite(tool.name, {}), false, tool.name)
+      assert.equal(marksAsWrite(tool.name, { done: "replayed three sessions" }), true, tool.name)
+    } else {
+      assert.equal(marksAsWrite(tool.name, {}), false, tool.name)
+      assert.equal(marksAsWrite(tool.name, { pocket: "p" }), false, tool.name)
+    }
+  }
 })
 
 test("the tool specs are data: names, the one assert, schemas tied to the core lists", () => {
