@@ -52,9 +52,10 @@ one:
 ### Vault
 
 The vault plugin keeps the agent's cross-session memory under
-`~/.config/opencode/vault`. The start view arrives in every session by
-itself — nothing to resolve. Load the `vault` skill before the first
-`vault.write` of a session and again before finishing meaningful work.
+`~/.config/opencode/vault`. The start view arrives in every top-level
+session by itself — nothing to resolve. Load the `vault` skill before
+the first `vault.write` of a session and again before finishing
+meaningful work.
 ```
 
 ## Storage
@@ -70,7 +71,9 @@ plugin out.
 
 `migrate.ts` in this item converts a v1 vault — per-pocket `INDEX.md` and
 `memory`/`todo`/`docs`, a registry at the root — into the flat layout the
-plugin reads. Run from this item's directory:
+plugin reads. Both this script and the test suite run on plain node — a
+runtime that strips TypeScript types by default: Node 23.6 or newer, or
+Bun. Run from this item's directory:
 
     node migrate.ts <source> --dry-run         # report only, nothing written
     node migrate.ts <source> <destination>     # write into a fresh directory
