@@ -350,7 +350,8 @@ test("frontmatter that never closes stops the scan", async (t) => {
   assert.equal(found.where, "_global/memory/unclosed.md")
 })
 
-test("two source pockets mapping onto one destination name stop the scan", async (t) => {  const root = await flawed(t, (root) => mkdir(join(root, "global")))
+test("two source pockets mapping onto one destination name stop the scan", async (t) => {
+  const root = await flawed(t, (root) => mkdir(join(root, "global")))
   const plan = await scanSource(root, "2026-12-16")
   const found = problem(plan, /one pocket name in two source directories: global/)
   assert.equal(found.where, "_global, global")

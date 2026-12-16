@@ -29,7 +29,6 @@ test("review marks what a machine can see in the files", async (t) => {
     "---\nkind: todo\nexpires: soon\n---\n\n- 2026-12-10 a todo that never dies\n",
   )
   await writeFile(join(root, "global", "broken.md"), "---\nkind: memory\n@broken\n")
-  await writeFile(join(root, "global", "broken.md"), "---\nkind: memory\n@broken\n")
   await writeFile(join(root, "global", "bare.md"), "no header at all\n\n- 2026-12-11 an entry\n  - a list item inside the entry\n")
 
   const findings = await vault.review()

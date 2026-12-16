@@ -1,6 +1,6 @@
 id: vault-v2
 version: 0.1.0
-description: Cross-session project memory for opencode v2 — stored outside every repository, read and written through plugin tools; start view, archive nudge, dreaming
+description: Cross-session agent memory for opencode v2 — stored outside every repository, read and written through plugin tools; start view, archive nudge, dreaming
 tags: [skill, plugin, opencode-v2]
 vars: []
 contributes:
