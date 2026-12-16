@@ -1,0 +1,24 @@
+id: vault-v2
+version: 0.1.0
+description: Cross-session project memory for opencode v2 — stored outside every repository, read and written through plugin tools; start view, archive nudge, dreaming
+tags: [skill, plugin, opencode-v2]
+vars: []
+contributes:
+  - file: SKILL.md
+    to: skills/vault/SKILL.md
+  - file: README.md
+    to: skills/vault/README.md
+  - file: dreaming.md
+    to: commands/dreaming.md
+  - file: plugin/core
+    to: plugins/vault/core
+  - file: plugin/index.ts
+    to: plugins/vault/index.ts
+  - file: plugin/adapter.ts
+    to: plugins/vault/adapter.ts
+  - file: plugin/hooks.ts
+    to: plugins/vault/hooks.ts
+  - file: plugin/plan.ts
+    to: plugins/vault/plan.ts
+  - json: permissions.json
+    to: opencode.json

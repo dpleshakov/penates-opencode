@@ -1,0 +1,5 @@
+{
+  "permissions": [
+    { "action": "memory", "effect": "allow" }
+  ]
+}

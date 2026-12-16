@@ -8,10 +8,19 @@ The agent's own cross-session memory for OpenCode: pockets of plain Markdown top
   writing
 - `README.md` → `skills/vault/README.md` — this file
 - `dreaming.md` → `commands/dreaming.md` — the `/dreaming` command brief
-- `plugin/` → `plugins/vault/` — the plugin: the `vault` tools, the session
-  hooks, the plan-mode carve-out
+- `plugin/core` → `plugins/vault/core` — the core: pockets, headers, views,
+  search, review, dream
+- `plugin/index.ts` → `plugins/vault/index.ts` — the plugin entry: wires the
+  adapter, the hooks and the plugin SDK
+- `plugin/adapter.ts` → `plugins/vault/adapter.ts` — the tool definitions and
+  the mapping onto the core
+- `plugin/hooks.ts` → `plugins/vault/hooks.ts` — the start view, the subagent
+  tool carve-out, the archive nudge
+- `plugin/plan.ts` → `plugins/vault/plan.ts` — the plan-mode carve-out
+- `permissions.json` → `opencode.json` — the `memory → allow` element in the
+  `permissions` array
 
-The plugin directory is discovered automatically; `@opencode/plugin` resolves from the host and no `node_modules` is needed.
+The plugin directory is discovered automatically; `@opencode/plugin` resolves from the host and no `node_modules` is needed. `migrate.ts` and the test suite are not installed — run them from the item's directory in the kit checkout.
 
 ## Permissions
 

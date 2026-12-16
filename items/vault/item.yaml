@@ -1,6 +1,6 @@
 id: vault
-version: 0.6.0
-description: Cross-session project memory stored outside every repository; resolver, read and write protocol, dreaming command
+version: 0.6.1
+description: Cross-session project memory for opencode v1 — stored outside every repository; resolver, read and write protocol, dreaming command
 tags: [skill]
 vars: []
 contributes:
