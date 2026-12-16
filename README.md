@@ -59,6 +59,8 @@ tool itself.
   and PII scan, project-defined checks (lint, typecheck, tests, build) run via
   background subagents, and security, correctness, consistency, and quality
   checklists verified against the code, ending in a ready-to-publish verdict.
+  The item also installs a `Preflight` section into the target's `AGENTS.md`
+  that makes the gate mandatory before every commit.
 - **vault** — persistent cross-session memory for projects, kept outside every
   repository: the `vault.py` resolver (keyed by project path, shared vaults for
   repo copies) and the read/write protocol the agents follow. Memory data stays
