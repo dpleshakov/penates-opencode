@@ -73,7 +73,10 @@ test("a secret in the summary is reported against the summary", () => {
   const findings = inspectText("summary", "see token=" + "Zx9Qw8Er7Vt6".repeat(3))
   assert.deepEqual(
     findings.map((finding) => [finding.kind, finding.field, finding.detail]),
-    [["secret", "summary", "credential assignment"]],
+    [
+      ["secret", "summary", "credential assignment"],
+      ["secret", "summary", "opaque key"],
+    ],
   )
 })
 
@@ -93,6 +96,32 @@ test("userinfo in a URL and a Basic auth value fire; their prose neighbours stay
     "connect to postgres://app@db.internal/db read-only — no password in the address",
     "the dev server answers at https://example.com:8080/status",
     "the header sent Authorization: Basic authentication downstream",
+  ]
+  for (const text of quiet) assert.deepEqual(inspectText("text", text), [], text)
+})
+
+test("a value after an unknown KEY= fires, and keywords fire after an underscore", () => {
+  const mixed = "AbCd1234EfGh5678IjKl9012MnOp3456"
+  const hex = "0123456789abcdef0123456789abcdef"
+  const fires: Array<[string, string]> = [
+    ["MY_SERVICE_KEY=" + mixed, "opaque key"],
+    ["export SENTRY_KEY=" + mixed, "opaque key"],
+    ["AWS_SECRET_ACCESS_KEY=hunter2secret1", "credential assignment"],
+    ["MY_TOKEN=" + "Zx9Qw8Er7Vt6".repeat(3), "credential assignment"],
+    ["MY_API_KEY=" + hex, "credential assignment"],
+    ["API_KEY=" + hex, "credential assignment"],
+    ["x_authorization: basic dXNlcjpwYXNzX2hlcmU=", "basic auth value"],
+  ]
+  for (const [text, rule] of fires) {
+    const findings = inspectText("text", text)
+    const secret = findings.find((finding) => finding.kind === "secret")
+    assert.equal(secret?.detail, rule, text)
+    assert.ok(!JSON.stringify(findings).includes(mixed), `the finding echoes the value of ${rule}`)
+  }
+  const quiet = [
+    "the mytoken=1234567812 assignment is a plain identifier, not a keyword",
+    "a commit " + hex + " landed",
+    "KEY=" + hex + " is plain hex with no keyword around",
   ]
   for (const text of quiet) assert.deepEqual(inspectText("text", text), [], text)
 })

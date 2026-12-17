@@ -107,11 +107,13 @@ const SECRET_RULES: readonly SecretRule[] = [
   {
     // The value must be eight characters or more and hold a digit: prose
     // such as "token: fine-grained" has none, a key almost always does.
+    // The lookbehind is not a word boundary on purpose: a keyword at the
+    // end of a name — MY_TOKEN=, MY_API_KEY= — is the same credential.
     name: "credential assignment",
     pattern:
-      /\b(?:api[_-]?key|secret|access[_-]?key|secret[_-]?key|token|password|passwd|pwd|authorization|bearer|cookies?|credentials?|client[_-]?secret|private[_-]?key|refresh[_-]?token)\s*[:=]\s*["']?(?=[^\s"'`,;){]*[0-9])[^\s"'`,;){]{8,}/i,
+      /(?<![A-Za-z0-9])(?:api[_-]?key|secret|access[_-]?key|secret[_-]?key|token|password|passwd|pwd|authorization|bearer|cookies?|credentials?|client[_-]?secret|private[_-]?key|refresh[_-]?token)\s*[:=]\s*["']?(?=[^\s"'`,;){]*[0-9])[^\s"'`,;){]{8,}/i,
   },
-  { name: "bearer value", pattern: /\bBearer\s+[A-Za-z0-9._~+/=-]{20,}/i },
+  { name: "bearer value", pattern: /(?<![A-Za-z0-9])Bearer\s+[A-Za-z0-9._~+/=-]{20,}/i },
   {
     // A URI with userinfo carries the password in the address —
     // `postgres://app:pass@host/db`. The scheme names the service; the
@@ -126,15 +128,17 @@ const SECRET_RULES: readonly SecretRule[] = [
     // scheme — "Basic authentication" in prose — stays quiet.
     name: "basic auth value",
     pattern:
-      /\b[Aa]uthorization\s*:\s*[Bb]asic\s+(?=[A-Za-z0-9+/_=-]{8})(?=[A-Za-z0-9+/_=-]*[A-Z])(?=[A-Za-z0-9+/_=-]*[a-z])[A-Za-z0-9+/_=-]{8,}/,
+      /(?<![A-Za-z0-9])[Aa]uthorization\s*:\s*[Bb]asic\s+(?=[A-Za-z0-9+/_=-]{8})(?=[A-Za-z0-9+/_=-]*[A-Z])(?=[A-Za-z0-9+/_=-]*[a-z])[A-Za-z0-9+/_=-]{8,}/,
   },
   {
     // A long run of key characters mixing upper case, lower case and a
     // digit. Plain hex and long identifiers are excluded by those three
     // requirements: a commit hash or a snake_case name is not a secret.
+    // The run may sit straight after `=`: the assignment itself leads a
+    // value in, even when the name carries no keyword (MY_SERVICE_KEY=).
     name: "opaque key",
     pattern:
-      /(?<![A-Za-z0-9+/_=-])(?![0-9a-f]+={0,2}(?![A-Za-z0-9+/_=-]))(?=[A-Za-z0-9+_-]*[A-Z])(?=[A-Za-z0-9+_-]*[a-z])(?=[A-Za-z0-9+_-]*[0-9])[A-Za-z0-9+_-]{32,}={0,2}(?![A-Za-z0-9+/_=-])/,
+      /(?<![A-Za-z0-9+/_-])(?![0-9a-f]+={0,2}(?![A-Za-z0-9+/_=-]))(?=[A-Za-z0-9+_-]*[A-Z])(?=[A-Za-z0-9+_-]*[a-z])(?=[A-Za-z0-9+_-]*[0-9])[A-Za-z0-9+_-]{32,}={0,2}(?![A-Za-z0-9+/_=-])/,
   },
 ]
 
