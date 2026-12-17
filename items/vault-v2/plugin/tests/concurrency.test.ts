@@ -130,7 +130,8 @@ test("a dangling symlink at the lock path times out instead of spinning forever"
   t.after(() => rm(dir, { recursive: true, force: true }))
   const target = join(dir, "target")
   await symlink(join(dir, "nowhere"), `${target}.lock`)
-  const started = Date.now()
+  const wall = Date.now()
+  const started = process.cpuUsage()
   await assert.rejects(
     withLock(target, async () => {}, { timeoutMs: 400, retryMs: 10 }),
     (error: unknown) => {
@@ -138,8 +139,14 @@ test("a dangling symlink at the lock path times out instead of spinning forever"
       return true
     },
   )
-  assert.ok(Date.now() - started >= 380, "the wait ended before its deadline")
-  assert.ok(Date.now() - started < 4_000, "the wait ran far past its deadline")
+  const waited = Date.now() - wall
+  const used = process.cpuUsage(started)
+  assert.ok(waited >= 380, "the wait ended before its deadline")
+  assert.ok(waited < 4_000, "the wait ran far past its deadline")
+  // Every turn sleeps: the CPU stays a fraction of the wall time instead
+  // of burning a core for the whole patience.
+  const cpu = (used.user + used.system) / 1_000
+  assert.ok(cpu <= waited / 4, `the wait burned ${cpu}ms of CPU for ${waited}ms on the wall`)
 })
 
 test("a holder longer than the stale window keeps its lock against a waiter", async (t) => {

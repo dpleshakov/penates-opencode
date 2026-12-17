@@ -102,11 +102,13 @@ export async function withLock<T>(path: string, task: () => Promise<T>, options:
     }
     const judged = await judgeLock(lock, staleMs)
     if (judged === "broken") continue // we freed the name — take it, whatever the clock says
-    // Every waiting turn ends here, sleeping or not: a name that never
-    // opens — a dangling symlink reads back as missing forever — still
-    // ends in a timeout instead of spinning hot without one.
+    // Every waiting turn sleeps: a name that never opens — a dangling
+    // symlink reads back as missing forever — would otherwise burn a core
+    // for the whole patience. Only a break lets the next turn skip it: the
+    // name is ours to take, and a racing release costs the next waiter one
+    // retryMs of delay.
     if (Date.now() >= deadline) throw new LockTimeout(lock, timeoutMs)
-    if (judged === "held") await sleep(retryMs)
+    await sleep(retryMs)
   }
   // The heartbeat fires every third of the stale window and touches the
   // file only while it still carries this holder's token: a lock that was
@@ -132,7 +134,7 @@ export async function withLock<T>(path: string, task: () => Promise<T>, options:
 type Judged =
   /** Somebody holds it, alive or not yet stale: sleep and look again. */
   | "held"
-  /** The name is free for the moment: retry the create at once. */
+  /** The name is free for the moment: the next turn retries the create. */
   | "vanished"
   /** We broke a provably dead holder's lock: the name is ours to take,
    * whatever the clock says. */
