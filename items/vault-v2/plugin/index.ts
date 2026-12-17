@@ -8,7 +8,7 @@
 import { Plugin } from "@opencode/plugin"
 
 import { NAMESPACE_DESCRIPTION, TOOL_SPECS, isTopLevel, marksAsWrite, sessionFactsOf, type SessionList } from "./adapter.ts"
-import { NUDGE_TEXT, SessionTracker, frozenView, guardVaultCall, noteToolCall, removeVaultTools, shouldNudge } from "./hooks.ts"
+import { NUDGE_TEXT, SessionTracker, frozenView, guardVaultCall, needsFreeze, noteToolCall, removeVaultTools, shouldNudge, unfreezeView } from "./hooks.ts"
 import { Vault, defaultVaultRoot } from "./core/index.ts"
 import { allowVaultMemory } from "./plan.ts"
 
@@ -44,13 +44,19 @@ export default Plugin.define({
                 save: [vault.root],
               })
             }
-            const content = await tool.run(input, session, vault, list)
+            const output = await tool.run(input, session, vault, list)
+            const content = typeof output === "string" ? output : output.content
             // A landed write is the one thing that silences the nudge; a
             // session the context hook never saw has no state to mark,
             // and a call that only read — a view, a search, a review, a
-            // dream program — landed nothing.
+            // dream program, a migration — landed nothing. A migration
+            // that swapped the vault in makes the frozen view stale: the
+            // next model call computes the real pockets.
             const state = tracker.peek(context.sessionID)
-            if (state && marksAsWrite(tool.name, input)) state.wrote = true
+            if (state !== undefined) {
+              if (marksAsWrite(tool.name, input)) state.wrote = true
+              if (typeof output !== "string" && output.unfreeze === true) unfreezeView(state)
+            }
             return { content }
           },
         })
@@ -88,14 +94,21 @@ export default Plugin.define({
     })
 
     // The start view rides in the system of every top-level model call,
-    // frozen on the session's first; a child's toolset loses the vault
-    // tools instead.
+    // frozen on the session's first — and frozen again when a migration
+    // unfroze it: the vault it froze is gone. A child's toolset loses the
+    // vault tools instead. The format read travels with the view.
     await ctx.session.hook("context", async (event) => {
       let state = tracker.peek(event.sessionID)
-      if (state === undefined) {
+      if (state === undefined || needsFreeze(state)) {
         const facts = sessionFactsOf(await ctx.session.get({ sessionID: event.sessionID }))
-        state = tracker.open(event.sessionID, isTopLevel(facts))
-        if (state.topLevel) await frozenView(state, () => vault.startView({ directory: facts.directory }))
+        if (state === undefined) state = tracker.open(event.sessionID, isTopLevel(facts))
+        if (needsFreeze(state)) {
+          await frozenView(
+            state,
+            () => vault.startView({ directory: facts.directory }),
+            () => vault.format(),
+          )
+        }
       }
       if (!state.topLevel) {
         removeVaultTools(event.tools)

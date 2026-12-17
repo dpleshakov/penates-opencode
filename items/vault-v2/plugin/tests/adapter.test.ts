@@ -1,27 +1,42 @@
 import assert from "node:assert/strict"
-import { mkdtemp, readFile, realpath, rm } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
 
-import { KINDS, STATUSES } from "../core/index.ts"
+import { KINDS, STATUSES, Vault } from "../core/index.ts"
 import {
   TOOL_SPECS,
   isTopLevel,
   marksAsWrite,
+  migrateVault,
   readVault,
   searchVault,
   sessionFactsOf,
   writeVault,
   type SessionFacts,
 } from "../adapter.ts"
-import { fixture, refusal } from "./helpers.ts"
+import { day, fixture, refusal } from "./helpers.ts"
 
 /** A top-level session in a directory of its own, outside the vault root. */
 async function seated(t: import("node:test").TestContext, id = "ses_1"): Promise<SessionFacts> {
   const directory = await mkdtemp(join(tmpdir(), "vault-session-"))
   t.after(() => rm(directory, { recursive: true, force: true }))
   return { id, parentID: null, directory }
+}
+
+/** A v1 vault in a directory of its own: one pocket, one topic with its
+ * INDEX line, the registry — clean for the scan. The clock is pinned, so
+ * the backup a real run leaves is a known name beside the vault. */
+async function v1(t: import("node:test").TestContext): Promise<{ root: string; vault: Vault }> {
+  const parent = await mkdtemp(join(tmpdir(), "vault-adapter-"))
+  t.after(() => rm(parent, { recursive: true, force: true }))
+  const root = join(parent, "vault")
+  await mkdir(join(root, "global", "memory"), { recursive: true })
+  await writeFile(join(root, "global", "INDEX.md"), "# INDEX\n\n- 2026-12-01 node on PATH — see memory/wsl-node.md\n")
+  await writeFile(join(root, "global", "memory", "wsl-node.md"), "# Node\n\n- 2026-12-01 installed\n")
+  await writeFile(join(root, "_paths.json"), '{"roots": [], "paths": {}}\n')
+  return { root, vault: new Vault({ root, now: () => day("2026-12-16"), wsl: false }) }
 }
 
 test("session facts normalize the parent; top level is the absence of one", () => {
@@ -136,7 +151,7 @@ test("null through the adapter clears: the draft mark, the summary, an expires",
   assert.equal(memory?.expires, undefined)
 })
 
-test("only a landed write or a stamped dream silences the nudge, across all five tools", () => {
+test("only a landed write or a stamped dream silences the nudge, across all six tools", () => {
   const write = { pocket: "p", topic: "t", kind: "memory", text: "the scheme was fixed" }
   for (const tool of TOOL_SPECS) {
     if (tool.name === "write") {
@@ -149,16 +164,18 @@ test("only a landed write or a stamped dream silences the nudge, across all five
       assert.equal(marksAsWrite(tool.name, { pocket: "p" }), false, tool.name)
     }
   }
+  // The migration moves the vault; it writes no memory, dry or not.
+  assert.equal(marksAsWrite("migrate", { dry: true }), false)
 })
 
 test("the tool specs are data: names, the one assert, schemas tied to the core lists", () => {
   assert.deepEqual(
     TOOL_SPECS.map((tool) => tool.name),
-    ["read", "search", "write", "review", "dream"],
+    ["read", "search", "write", "review", "dream", "migrate"],
   )
   assert.deepEqual(
     TOOL_SPECS.map((tool) => tool.action ?? null),
-    [null, null, "memory", null, "memory"],
+    [null, null, "memory", null, "memory", "memory"],
   )
   const write = TOOL_SPECS[2]
   const properties = (write.input as { properties: Record<string, { enum?: unknown[]; type?: unknown }> }).properties
@@ -172,7 +189,7 @@ test("the tool specs are data: names, the one assert, schemas tied to the core l
   for (const rule of [/past tense/, /status words/, /Never secrets/, /expires/, /create: true/]) {
     assert.match(write.description, rule)
   }
-  // review takes nothing; dream takes one optional line.
+  // review takes nothing; dream takes one optional line; migrate one flag.
   assert.deepEqual(TOOL_SPECS[3].input, { type: "object", properties: {}, additionalProperties: false })
   const dream = TOOL_SPECS[4]
   assert.deepEqual((dream.input as { properties: Record<string, unknown> }).properties.done.type, "string")
@@ -182,4 +199,43 @@ test("the tool specs are data: names, the one assert, schemas tied to the core l
   for (const rule of [/archived/, /no \/done/, /a listing is not work/, /never lists itself/]) {
     assert.match(dream.description, rule)
   }
+  const migrate = TOOL_SPECS[5]
+  assert.deepEqual((migrate.input as { properties: Record<string, { type: string }> }).properties.dry.type, "boolean")
+  assert.deepEqual((migrate.input as { required?: string[] }).required, undefined)
+  for (const rule of [/user's word/, /never start it on your own/, /dry: true/, /backup/, /never as errors/]) {
+    assert.match(migrate.description, rule)
+  }
+})
+
+test("migrate renders every outcome as text; only a migrated one unfreezes the view", async (t) => {
+  const { root, vault } = await v1(t)
+  const session = await seated(t)
+
+  // Dry: the report is the whole effect, the vault stays locked.
+  const dry = await migrateVault({ dry: true }, session, vault)
+  assert.match(dry.content, /vault migration — dry-run/)
+  assert.match(dry.content, /nothing written/)
+  assert.equal(dry.unfreeze, undefined)
+  assert.equal(await vault.format(), "legacy")
+
+  // The real pass: migrated, the tools work from here, the view is stale.
+  const done = await migrateVault({}, session, vault)
+  assert.match(done.content, /vault migration — migrated/)
+  assert.match(done.content, /do not repeat it/)
+  assert.equal(done.unfreeze, true)
+  assert.equal(await vault.format(), "current")
+  assert.match(await readFile(join(root, "_vault.json"), "utf8"), /"format": 1/)
+})
+
+test("migrate refuses as text, never as a throw; dry takes only a boolean", async (t) => {
+  const { root, vault } = await v1(t)
+  const session = await seated(t)
+  // A vault this tool already writes: nothing to migrate, and the outcome
+  // says so instead of throwing.
+  await writeFile(join(root, "_vault.json"), '{ "format": 1 }\n')
+  const refused = await migrateVault({}, session, vault)
+  assert.match(refused.content, /vault migration — refused/)
+  assert.match(refused.content, /nothing to migrate/)
+  assert.equal(refused.unfreeze, undefined)
+  await refusal(migrateVault({ dry: "yes" }, session, vault), "invalid-input", /dry must be a boolean/)
 })

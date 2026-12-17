@@ -145,7 +145,7 @@ test("on a blocked state the start view is the notice, not the pockets", async (
   const view = await legacy.vault.startView()
   assert.match(view, /^# Vault \(/)
   assert.match(view, /^## vault format: the vault shows a v1 layout — format 0, while this tool writes format 1$/m)
-  assert.match(view, /migrating to format 1 runs only on the user's word, like a dream — do not start it yourself/)
+  assert.match(view, /migrating to format 1 runs through the vault\.migrate tool, on the user's word only — do not start it yourself/)
   assert.match(view, /until then nothing from this session reaches memory/)
   assert.doesNotMatch(view, /^pockets:/m)
 
@@ -160,7 +160,7 @@ test("on a blocked state the start view is the notice, not the pockets", async (
   await writeFile(join(behind, FORMAT_FILE), serializeFormatStamp(0))
   const older = await new Vault({ root: behind, wsl: false }).startView()
   assert.match(older, /^## vault format: the vault carries format 0, older than this tool's format 1$/m)
-  assert.match(older, /migrating to format 1 runs only on the user's word, like a dream/)
+  assert.match(older, /migrating to format 1 runs through the vault\.migrate tool/)
 
   const debris = await bare(t)
   await writeFile(join(debris, "stray.md"), "# Stray\n")

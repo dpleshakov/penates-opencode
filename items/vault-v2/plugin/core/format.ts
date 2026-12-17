@@ -170,12 +170,14 @@ function formatProblem(read: FormatRead): string {
 }
 
 /** What the agent does about it: tell the user, start nothing, expect
- * nothing to land. The price is the same in every blocked state. */
+ * nothing to land. The price is the same in every blocked state. The
+ * migration advice names the tool: every blocked session sees this notice,
+ * and the session may not have loaded the skill. */
 function formatAdvice(read: FormatRead): string {
   switch (read.state) {
     case "legacy":
     case "older":
-      return `tell the user: migrating to format ${VAULT_FORMAT} runs only on the user's word, like a dream — do not start it yourself; until then nothing from this session reaches memory`
+      return `tell the user: migrating to format ${VAULT_FORMAT} runs through the vault.migrate tool, on the user's word only — do not start it yourself; until then nothing from this session reaches memory`
     case "torn":
       return `tell the user: rename the backup back to the vault path by hand — until then nothing from this session reaches memory`
     case "newer":

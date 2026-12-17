@@ -5,7 +5,7 @@
  * assert), the tests run this on plain node.
  */
 
-import { KINDS, STATUSES, Vault, VaultError, renderReview, renderSearch, type SessionRow, type WriteInput } from "./core/index.ts"
+import { KINDS, STATUSES, Vault, VaultError, renderMigration, renderReview, renderSearch, type SessionRow, type WriteInput } from "./core/index.ts"
 
 /** The session as the API hands it over: an id, an optional parent, and the
  * location the conversation sits in. */
@@ -153,7 +153,8 @@ export async function reviewVault(_input: unknown, _session: SessionFacts, vault
 
 /** Whether this call landed memory in the vault: the one thing that
  * silences the archive nudge. A stamped dream writes; the program, the
- * views, the search and the review only read. */
+ * views, the search, the review and the migration only read — the
+ * migration moves the vault, it writes no memory. */
 export function marksAsWrite(tool: string, input: unknown): boolean {
   if (tool === "write") return true
   if (tool === "dream") {
@@ -177,6 +178,34 @@ export async function dreamVault(input: unknown, session: SessionFacts, vault: V
   return vault.dreamProgram({ rows, caller: session.id })
 }
 
+/** What a tool run hands back: the text for the model — and, from the
+ * migration, whether the call swapped the vault in place, which unfreezes
+ * the session's start view. A bare string is the plain text. */
+export interface ToolOutput {
+  content: string
+  /** The vault moved under this call: the session's frozen view is stale. */
+  unfreeze?: boolean
+}
+
+/** `vault.migrate`: the v1 → current migration, the whole pass in one
+ * call, on the user's word. Refusals are outcomes, not throws — every
+ * migration outcome renders as text; only a malformed `dry` is refused
+ * as invalid input. A migrated outcome flags the unfreeze, and index.ts
+ * resets the session's frozen view. */
+export async function migrateVault(input: unknown, _session: SessionFacts, vault: Vault): Promise<ToolOutput> {
+  const dry = fields(input).dry
+  if (dry !== undefined && dry !== null && typeof dry !== "boolean") {
+    throw new VaultError("invalid-input", "dry must be a boolean")
+  }
+  const outcome = await vault.migrate({ dry: dry === true })
+  const lines = renderMigration(outcome)
+  if (outcome.kind === "migrated") {
+    lines.push("the vault tools work from this moment on; the start view this session froze still carries the format notice — do not repeat it")
+  }
+  const content = lines.join("\n")
+  return outcome.kind === "migrated" ? { content, unfreeze: true } : { content }
+}
+
 /** One tool the plugin registers: its contract as data, its mechanics as a
  * function of the call, the session, the vault — and the session listing
  * the dream walks. */
@@ -187,7 +216,7 @@ export interface ToolSpec {
   readonly input: Record<string, unknown>
   /** The permission action asserted before the run; undefined — none. */
   readonly action?: "memory"
-  readonly run: (input: unknown, session: SessionFacts, vault: Vault, list: SessionList) => Promise<string>
+  readonly run: (input: unknown, session: SessionFacts, vault: Vault, list: SessionList) => Promise<string | ToolOutput>
 }
 
 const READ_INPUT = {
@@ -243,6 +272,14 @@ const DREAM_INPUT = {
   additionalProperties: false,
 }
 
+const MIGRATE_INPUT = {
+  type: "object",
+  properties: {
+    dry: { type: "boolean", description: "Report only: the scan, the plan and the hashes — nothing is built or moved." },
+  },
+  additionalProperties: false,
+}
+
 const READ_DESCRIPTION = `Read the vault — the agent's own cross-session memory. With no argument, the start view: every pocket, and the global pocket one line per topic. With a pocket, that pocket's view: every topic with its summary and recent entries.`
 
 const SEARCH_DESCRIPTION = `Text search across every pocket of the vault — summaries, prose cores and dated entries. Terms combine with and, whatever the case. Hits carry their pocket, topic and the matching line.`
@@ -253,7 +290,9 @@ const REVIEW_DESCRIPTION = `Mechanical review of the vault, read-only. Marks wha
 
 const DREAM_DESCRIPTION = `The dream program — the consolidation brief. Prints the last dream's date and what it did, the top-level sessions closed (archived) since it, the top-level sessions still open with no /done — a listing is not work, and what to do with them is the dream agent's decision — the topics whose header says updated since the last dream, and the review findings. Stamped sessions and the dreaming session itself are subtracted, so a dream never lists itself. With done, stamps the dream instead: one line in the dream log at the vault root, tagged with this session's id.`
 
-/** The five tools, in the order the plugin registers them. */
+const MIGRATE_DESCRIPTION = `Migrate a v1 vault — the old layout of INDEX.md files and memory/todo/docs subdirectories — to the format this tool writes. Runs only on the user's word, like a dream: never start it on your own. One call carries the whole pass: the vault is scanned first, and any problem — a lost INDEX line, an unknown file — stops the run with a report and nothing is written; a clean scan is built beside the vault, verified line by line and byte for byte against the old INDEX, then swapped in, with the old layout kept beside it as a backup the report names. Pass dry: true for the report alone — the scan, the plan and the hashes, nothing built or moved. Refusals come back as text, never as errors.`
+
+/** The six tools, in the order the plugin registers them. */
 export const TOOL_SPECS: readonly ToolSpec[] = [
   { name: "read", description: READ_DESCRIPTION, input: READ_INPUT, run: readVault },
   { name: "search", description: SEARCH_DESCRIPTION, input: SEARCH_INPUT, run: searchVault },
@@ -271,5 +310,12 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     input: DREAM_INPUT,
     action: "memory",
     run: dreamVault,
+  },
+  {
+    name: "migrate",
+    description: MIGRATE_DESCRIPTION,
+    input: MIGRATE_INPUT,
+    action: "memory",
+    run: migrateVault,
   },
 ]
