@@ -1,8 +1,8 @@
 /**
  * The migration's command line: a wrapper over the core, nothing more.
  *
- *   node migrate.ts [--dry-run] [--root <dir>]   report, or migrate in place
- *   node migrate.ts --verify <old> <new>         old INDEX lines vs the new vault
+ *   node plugin/migrate.ts [--dry-run] [--root <dir>]   report, or migrate in place
+ *   node plugin/migrate.ts --verify <old> <new>         old INDEX lines vs the new vault
  *
  * The root defaults to the plugin's own default — `$VAULT_DIR`, else under
  * the opencode config. Without `--dry-run` the vault is replaced in place:
@@ -21,8 +21,8 @@ import { pathToFileURL } from "node:url"
 import { Vault, defaultVaultRoot, hashTree, renderMigration, verifyMigration } from "./core/index.ts"
 
 const USAGE = [
-  "usage: node migrate.ts [--dry-run] [--root <dir>]",
-  "       node migrate.ts --verify <old> <new>",
+  "usage: node plugin/migrate.ts [--dry-run] [--root <dir>]",
+  "       node plugin/migrate.ts --verify <old> <new>",
 ].join("\n")
 
 async function runVerify(oldRoot: string, newRoot: string): Promise<number> {

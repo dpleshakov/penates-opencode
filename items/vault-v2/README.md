@@ -26,9 +26,9 @@ The plugin directory is discovered automatically; `@opencode/plugin` resolves fr
 
 ## Permissions
 
-- The `write` and `dream` tools assert the `memory` action. Allow it — the
-  kit adds the element below to `opencode.json` as a json contribution; by
-  hand, add it to the `permissions` array:
+- The `write`, `dream` and `migrate` tools assert the `memory` action. Allow
+  it — the kit adds the element below to `opencode.json` as a json
+  contribution; by hand, add it to the `permissions` array:
 
   ```json
   { "action": "memory", "effect": "allow" }
@@ -78,11 +78,13 @@ The stamp decides what the vault will take. Only a `fresh` or a `current` vault 
 
 ## Migrating a script-era vault
 
-`vault.migrate` converts a v1 vault — per-pocket `INDEX.md` and `memory`/`todo`/`docs`, a registry at the root — into the flat layout the plugin reads, and the same pass is available as a command line for runs outside a session; both drive one core. The migration runs on the user's word, like a dream. The command line ships with the plugin, and it and the test suite run on plain node — a runtime that strips TypeScript types by default: Node 23.6 or newer, or Bun. Run the command line from this item's directory:
+`vault.migrate` converts a v1 vault — per-pocket `INDEX.md` and `memory`/`todo`/`docs`, a registry at the root — into the flat layout the plugin reads, and the same pass is available as a command line for runs outside a session; both drive one core. The migration runs on the user's word, like a dream. The command line and the test suite run on plain node — a runtime that strips TypeScript types by default: Node 23.6 or newer, or Bun. Run from this item's directory:
 
     node plugin/migrate.ts --dry-run              # report only, nothing written
     node plugin/migrate.ts                        # migrate in place, a backup kept beside
     node plugin/migrate.ts --verify <old> <new>   # old INDEX lines vs the new vault
+
+The same three commands run against the installed copy: `node ~/.config/opencode/plugins/vault/migrate.ts --dry-run`. The file ships so the migration is reachable without the kit checkout.
 
 Without `--root <dir>` the root is `$VAULT_DIR`, else under the opencode config. The migration takes the root lock for the whole pass and reads the source only — every run hashes it before and after to prove that. It stops with a report and nothing written when the v1 vault does not match its own INDEX; a clean scan is built beside the vault into `<root>.new`, verified line by line and byte for byte against the old INDEX, then swapped in: the old layout steps aside as `<root>.prev-<day>`, and the report names it — deleting a backup is the hand's job. Pockets keep their names; `_global` becomes `global`.
 
@@ -90,7 +92,7 @@ Two refusals are cleared by hand. The backup's name for today is taken — an ea
 
 ## Nudges
 
-The archive nudge is always on: when a top-level session that did meaningful work is archived without a single write, one synthetic message asks it to save what it learned. The idle nudge — off by default — fires that same one nudge earlier, the first time the session sits idle after such work:
+The archive nudge is always on: when a top-level session that did meaningful work is archived without a single write, one synthetic message asks it to save what it learned. The idle nudge — off by default — fires that same one nudge earlier, the first time the session sits idle after such work. On a locked format neither fires — there is nothing to write into:
 
 ```jsonc
 "plugins": [{ "package": "./plugins/vault", "options": { "idleNudge": true } }]

@@ -99,8 +99,8 @@ refuses with the same notice until it is. Tell the user what the notice says
 and start nothing — the migration runs through `vault.migrate`, on the
 user's word only, like a dream. While the format is locked nothing a session
 writes reaches memory. Once the user's migration succeeds the tools work at
-once — the data moved, the tools did not — and the frozen start view of the
-current session keeps its notice without repeating it.
+once — the data moved, the tools did not — and the next model call gets a
+rebuilt start view: the real pockets instead of the notice.
 
 ## Review
 
