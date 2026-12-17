@@ -104,8 +104,9 @@ test("a value after an unknown KEY= fires, and keywords fire after an underscore
   const mixed = "AbCd1234EfGh5678IjKl9012MnOp3456"
   const hex = "0123456789abcdef0123456789abcdef"
   const fires: Array<[string, string]> = [
-    ["MY_SERVICE_KEY=" + mixed, "opaque key"],
-    ["export SENTRY_KEY=" + mixed, "opaque key"],
+    ["LOCAL_PROFILE=" + mixed, "opaque key"],
+    ["MY_SERVICE_KEY=" + mixed, "credential assignment"],
+    ["export SENTRY_KEY=" + mixed, "credential assignment"],
     ["AWS_SECRET_ACCESS_KEY=hunter2secret1", "credential assignment"],
     ["MY_TOKEN=" + "Zx9Qw8Er7Vt6".repeat(3), "credential assignment"],
     ["MY_API_KEY=" + hex, "credential assignment"],
@@ -122,6 +123,28 @@ test("a value after an unknown KEY= fires, and keywords fire after an underscore
     "the mytoken=1234567812 assignment is a plain identifier, not a keyword",
     "a commit " + hex + " landed",
     "KEY=" + hex + " is plain hex with no keyword around",
+  ]
+  for (const text of quiet) assert.deepEqual(inspectText("text", text), [], text)
+})
+
+test("a _key name and an upper-case scheme fire; bare key and prose stay quiet", () => {
+  const hex = "0123456789abcdef0123456789abcdef"
+  const fires: Array<[string, string]> = [
+    ["ENCRYPTION_KEY=" + hex, "credential assignment"],
+    ["SIGNING_KEY=" + hex, "credential assignment"],
+    ["MY_KEY=" + hex, "credential assignment"],
+    ["X_AUTHORIZATION: BASIC dXNlcjpwYXNzX2hlcmU=", "basic auth value"],
+  ]
+  for (const [text, rule] of fires) {
+    const findings = inspectText("text", text)
+    const secret = findings.find((finding) => finding.kind === "secret")
+    assert.equal(secret?.detail, rule, text)
+    assert.ok(!JSON.stringify(findings).includes(hex), `the finding echoes the value of ${rule}`)
+  }
+  const quiet = [
+    "sort key: 12345678901",
+    "the hotkey=1234567812 binding is not a credential",
+    "the header sent Authorization: Basic authentication downstream",
   ]
   for (const text of quiet) assert.deepEqual(inspectText("text", text), [], text)
 })

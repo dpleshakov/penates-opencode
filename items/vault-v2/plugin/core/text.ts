@@ -109,9 +109,11 @@ const SECRET_RULES: readonly SecretRule[] = [
     // such as "token: fine-grained" has none, a key almost always does.
     // The lookbehind is not a word boundary on purpose: a keyword at the
     // end of a name — MY_TOKEN=, MY_API_KEY= — is the same credential.
+    // A name merely ending in `_key` is one too (ENCRYPTION_KEY=), but a
+    // bare `key` is not: "sort key: 12345678901" is prose.
     name: "credential assignment",
     pattern:
-      /(?<![A-Za-z0-9])(?:api[_-]?key|secret|access[_-]?key|secret[_-]?key|token|password|passwd|pwd|authorization|bearer|cookies?|credentials?|client[_-]?secret|private[_-]?key|refresh[_-]?token)\s*[:=]\s*["']?(?=[^\s"'`,;){]*[0-9])[^\s"'`,;){]{8,}/i,
+      /(?<![A-Za-z0-9])(?:api[_-]?key|secret|access[_-]?key|secret[_-]?key|[a-z0-9]+[_-]key|token|password|passwd|pwd|authorization|bearer|cookies?|credentials?|client[_-]?secret|private[_-]?key|refresh[_-]?token)\s*[:=]\s*["']?(?=[^\s"'`,;){]*[0-9])[^\s"'`,;){]{8,}/i,
   },
   { name: "bearer value", pattern: /(?<![A-Za-z0-9])Bearer\s+[A-Za-z0-9._~+/=-]{20,}/i },
   {
@@ -125,10 +127,12 @@ const SECRET_RULES: readonly SecretRule[] = [
   {
     // The value after `Basic ` is base64 of user:password. Real base64
     // mixes letter cases for almost any input, so a plain word after the
-    // scheme — "Basic authentication" in prose — stays quiet.
+    // scheme — "Basic authentication" in prose — stays quiet. A blanket
+    // /i flag would blind the value's case lookaheads below, so the
+    // scheme's casings are spelled out instead: Title, lower, UPPER.
     name: "basic auth value",
     pattern:
-      /(?<![A-Za-z0-9])[Aa]uthorization\s*:\s*[Bb]asic\s+(?=[A-Za-z0-9+/_=-]{8})(?=[A-Za-z0-9+/_=-]*[A-Z])(?=[A-Za-z0-9+/_=-]*[a-z])[A-Za-z0-9+/_=-]{8,}/,
+      /(?<![A-Za-z0-9])(?:[Aa]uthorization|AUTHORIZATION)\s*:\s*(?:[Bb]asic|BASIC)\s+(?=[A-Za-z0-9+/_=-]{8})(?=[A-Za-z0-9+/_=-]*[A-Z])(?=[A-Za-z0-9+/_=-]*[a-z])[A-Za-z0-9+/_=-]{8,}/,
   },
   {
     // A long run of key characters mixing upper case, lower case and a
