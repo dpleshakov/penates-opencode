@@ -38,6 +38,18 @@ export {
   serializeFormatStamp,
   writeFormatStamp,
 } from "./format.ts"
+export type { MigrateOutcome, Plan, SourceHash, VerifyResult } from "./migrate.ts"
+export {
+  MigrationRefusal,
+  buildMigration,
+  hashTree,
+  renderMigration,
+  runMigration,
+  scanSource,
+  swapMigration,
+  verifyMigration,
+  verifyPlan,
+} from "./migrate.ts"
 export { canon, detectWsl, gitRoot } from "./git.ts"
 export type { PocketHint } from "./pocket.ts"
 export type { ReviewFinding, ReviewInput, ReviewPocket, ReviewCode } from "./review.ts"

@@ -1,9 +1,9 @@
 /**
  * The vault: the agent's own memory, one directory per pocket, one file per
  * topic. This is the whole mechanics — pockets, headers, entries, views,
- * search, the pocket hint, the dream log, the review and the format stamp —
- * and imports nothing from the plugin SDK; the adapter in the plugin's entry
- * file does.
+ * search, the pocket hint, the dream log, the review, the format stamp and
+ * the migration — and imports nothing from the plugin SDK; the adapter in
+ * the plugin's entry file does.
  */
 
 import { readdir } from "node:fs/promises"
@@ -43,6 +43,7 @@ import {
   type FormatState,
 } from "./format.ts"
 import { detectWsl, folderRoot, gitRemote, gitRoot } from "./git.ts"
+import { runMigration, type MigrateOutcome } from "./migrate.ts"
 import {
   POCKET_META_FILE,
   hintForRoot,
@@ -310,34 +311,35 @@ export class Vault {
    * dream never lists itself or its predecessors. The summary is flattened
    * to one line: the log is read line by line, by the next dreams. */
   async dream(input: { done: string; source?: string }): Promise<{ path: string; line: string }> {
-    const fresh = (await this.requireFormat()).state === "fresh"
-    const done = typeof input.done === "string" ? input.done.replace(/\s+/g, " ").trim() : ""
-    if (done === "") throw new VaultError("invalid-input", "done is missing: stamp the dream with one line on what it did")
-    const path = join(this.root, DREAMS_FILE)
-    const now = this.clock()
-    const stamp: DreamStamp = {
-      date: formatDate(now),
-      time: stampTime(now),
-      summary: done,
-      source: input.source?.trim() || undefined,
-    }
-    const line = serializeStamp(stamp)
-    await ensureDirectory(this.root)
-    // A root the first dream creates is stamped as it comes into being, so
-    // it never sits populated and unstamped — that reads as unknown.
-    if (fresh) await writeFormatStamp(this.root)
-    await exclusive(path, () =>
-      withLock(
-        path,
-        async () => {
-          const existing = await readText(path)
-          const text = existing ?? DREAM_LOG_TEMPLATE
-          await writeFileAtomic(path, `${text.endsWith("\n") ? text : `${text}\n`}${line}\n`)
-        },
-        this.lock,
-      ),
-    )
-    return { path, line }
+    return this.underRootLock(async () => {
+      const fresh = (await this.requireFormat()).state === "fresh"
+      const done = typeof input.done === "string" ? input.done.replace(/\s+/g, " ").trim() : ""
+      if (done === "") throw new VaultError("invalid-input", "done is missing: stamp the dream with one line on what it did")
+      const path = join(this.root, DREAMS_FILE)
+      const now = this.clock()
+      const stamp: DreamStamp = {
+        date: formatDate(now),
+        time: stampTime(now),
+        summary: done,
+        source: input.source?.trim() || undefined,
+      }
+      const line = serializeStamp(stamp)
+      // A root the first dream raises is stamped as it comes into being, so
+      // it never sits populated and unstamped — that reads as unknown.
+      if (fresh) await writeFormatStamp(this.root)
+      await exclusive(path, () =>
+        withLock(
+          path,
+          async () => {
+            const existing = await readText(path)
+            const text = existing ?? DREAM_LOG_TEMPLATE
+            await writeFileAtomic(path, `${text.endsWith("\n") ? text : `${text}\n`}${line}\n`)
+          },
+          this.lock,
+        ),
+      )
+      return { path, line }
+    })
   }
 
   /** The dream program: the last dream, the closed sessions to replay, the
@@ -371,18 +373,41 @@ export class Vault {
   }
 
   /**
+   * The v1 → v2 migration, on the user's word only. The whole pass —
+   * state, build, verify, swap — sits under the root's lock, and the
+   * format state is re-read under it, so a root that already moved cannot
+   * be migrated twice. The result is structural; the caller renders it.
+   */
+  async migrate(input: { dry?: boolean } = {}): Promise<MigrateOutcome> {
+    return this.underRootLock(() => runMigration(this.root, { dry: input.dry ?? false, day: this.today() }))
+  }
+
+  /**
    * Dates the entry, appends it to the topic file and refreshes the header.
    * Everything that can refuse is checked first, so a refusal leaves no
    * pocket and no file behind. Warnings do not refuse: the entry is written
    * and the warning names what to look at.
    *
-   * The whole run sits in the root's own queue, entered before any await:
-   * concurrent writes keep their call order, and the format gate — the
-   * first check inside — answers "closed" to any call, before the input
-   * checks run.
+   * The whole run sits under the root's lock — queue first, entered before
+   * any await — so concurrent writes keep their call order, the format gate
+   * answers "closed" to any call before the input checks run, and a
+   * migration that replaces the root keeps the tools out for its whole
+   * pass: a peer on the default lock refuses at its own timeout instead of
+   * breaking the pass's lock.
    */
   async write(input: WriteInput): Promise<WriteResult> {
-    return exclusive(this.root, () => this.writeQueued(input))
+    return this.underRootLock(() => this.writeQueued(input))
+  }
+
+  /** The root's own queue and, inside it, the lock file beside the root:
+   * the shared outer lock of `write`, `dream` and `migrate`. Lock order is
+   * always root → file. The root is raised before the lock — the lock file
+   * sits in its parent. */
+  private underRootLock<T>(task: () => Promise<T>): Promise<T> {
+    return exclusive(this.root, async () => {
+      await ensureDirectory(this.root)
+      return withLock(this.root, task, this.lock)
+    })
   }
 
   private async writeQueued(input: WriteInput): Promise<WriteResult> {
@@ -422,10 +447,9 @@ export class Vault {
       if (await isDirectory(pocketDir)) return false
       if (input.create !== true) throw await this.unknownPocket(input.pocket)
       if (needsExpiry) throw new VaultError("invalid-expires", "a todo needs expires: the day it dies unless renewed")
-      // The root is raised and stamped before the pocket lands in it: any
-      // failure along the way leaves a root that is fresh or current, never
-      // a populated one the tools would call unknown.
-      await ensureDirectory(this.root)
+      // The root exists under the outer lock; on a fresh root the stamp
+      // lands just before the pocket does, so no failure along the way
+      // leaves a populated root the tools would call unknown.
       if (fresh) await writeFormatStamp(this.root)
       await ensureDirectory(pocketDir)
       return true

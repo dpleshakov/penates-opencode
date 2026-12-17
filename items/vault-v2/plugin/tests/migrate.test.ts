@@ -7,10 +7,24 @@ import { test, type TestContext } from "node:test"
 import { promisify } from "node:util"
 import { fileURLToPath } from "node:url"
 
-import { Vault } from "../core/index.ts"
+import {
+  FORMAT_FILE,
+  MigrationRefusal,
+  Vault,
+  buildMigration,
+  hashTree,
+  renderMigration,
+  runMigration,
+  scanSource,
+  serializeFormatStamp,
+  swapMigration,
+  verifyMigration,
+  verifyPlan,
+  type Plan,
+  type VerifyResult,
+} from "../core/index.ts"
 import { formatDate } from "../core/text.ts"
-import { MigrationRefusal, hashTree, scanSource, verifyMigration, writeMigration } from "../../migrate.ts"
-import { stampRoot } from "./helpers.ts"
+import { day } from "./helpers.ts"
 
 const run = promisify(execFile)
 const migratePath = fileURLToPath(new URL("../../migrate.ts", import.meta.url))
@@ -90,6 +104,22 @@ function beside(root: string): string {
   return `${root}-dest`
 }
 
+/** A Vault over a v1 fixture, its clock pinned — the migration day, and so
+ * the backup's name, stay the same across runs. */
+function vaultAt(root: string): Vault {
+  return new Vault({ root, now: () => day("2026-12-16"), wsl: false })
+}
+
+/** A clean build of the fixture in a fresh directory beside it. */
+async function built(t: TestContext): Promise<{ root: string; plan: Plan; dest: string }> {
+  const root = await v1(t)
+  const plan = await scanSource(root, "2026-12-16")
+  const dest = beside(root)
+  t.after(() => rm(dest, { recursive: true, force: true }))
+  await buildMigration(plan, dest)
+  return { root, plan, dest }
+}
+
 function problem(plan: { problems: Array<{ where: string; what: string }> }, pattern: RegExp): { where: string; what: string } {
   const found = plan.problems.find((candidate) => pattern.test(candidate.what))
   assert.ok(found !== undefined, `no problem matches ${pattern}: ${JSON.stringify(plan.problems)}`)
@@ -98,6 +128,15 @@ function problem(plan: { problems: Array<{ where: string; what: string }> }, pat
 
 /** The line the appended flaw lands on in the `_global` INDEX. */
 const APPENDED_AT = 10
+
+/** A VerifyResult that names one forced mismatch: what a verify seam returns
+ * when a test drives the discard path. */
+function forced(mismatches: string[]): VerifyResult {
+  return { sourceProblems: [], oldLines: 0, reproduced: 0, newTopics: 0, accounted: 0, bodies: 0, mismatches }
+}
+
+/** The v1 layout, as the fixture root lists it. */
+const V1_LAYOUT = ["_dreams.md", "_global", "_paths.json", "penates"]
 
 async function cli(args: string[]): Promise<{ status: number; stdout: string }> {
   return run("node", [migratePath, ...args]).then(
@@ -112,6 +151,7 @@ test("a clean v1 vault scans into a plan without problems", async (t) => {
   assert.deepEqual(plan.problems, [])
   assert.equal(plan.pockets.length, 2)
   assert.equal(plan.droppedRegistrations.length, 2)
+  assert.equal(plan.stamp, false)
 
   const global = plan.pockets.find((pocket) => pocket.source === "_global")
   assert.ok(global !== undefined)
@@ -139,12 +179,19 @@ test("a clean v1 vault scans into a plan without problems", async (t) => {
   assert.deepEqual(dropped, ["the path does not exist", "the pocket does not exist"])
 })
 
-test("the write produces a vault the tools read back, and the source stays untouched", async (t) => {
+test("a format stamp at the root is seen, not a problem", async (t) => {
+  const root = await flawed(t, (root) => writeFile(join(root, FORMAT_FILE), serializeFormatStamp(0)))
+  const plan = await scanSource(root, "2026-12-16")
+  assert.deepEqual(plan.problems, [])
+  assert.equal(plan.stamp, true)
+})
+
+test("the build produces a vault the tools read back, and the source stays untouched", async (t) => {
   const root = await v1(t)
   const dest = beside(root)
   t.after(() => rm(dest, { recursive: true, force: true }))
   const sourceBefore = await hashTree(root)
-  await writeMigration(await scanSource(root, "2026-12-16"), dest)
+  await buildMigration(await scanSource(root, "2026-12-16"), dest)
   const sourceAfter = await hashTree(root)
   assert.equal(sourceBefore.digest, sourceAfter.digest)
 
@@ -178,13 +225,12 @@ test("the write produces a vault the tools read back, and the source stays untou
     assert.ok(gone, `expected to be absent: ${missing}`)
   }
   assert.equal(await readFile(join(dest, "_dreams.md"), "utf8"), "# Dreams\n\n- 2026-12-10 03:00 — replayed five sessions\n")
+  // The build stamps itself: the tools read the destination without a hand.
+  assert.equal(await readFile(join(dest, FORMAT_FILE), "utf8"), serializeFormatStamp())
   const seeded = await realpath(join(root, "penates"))
   const meta = JSON.parse(await readFile(join(dest, "penates", "_pocket.json"), "utf8"))
   assert.deepEqual(meta, { remote: "github.com/me/penates", roots: { [seeded]: { count: 1, last: "2026-12-16" } } })
 
-  // Until the migration stamps what it builds (task 10), stamp by hand so
-  // the tools read the destination at all.
-  await stampRoot(dest)
   const vault = new Vault({ root: dest, wsl: false })
   const view = await vault.pocketView("global")
   assert.match(view, /- wsl-node \(memory\) — native node first on PATH/)
@@ -195,10 +241,7 @@ test("the write produces a vault the tools read back, and the source stays untou
 })
 
 test("verify passes on a fresh migration and catches a corrupted one", async (t) => {
-  const root = await v1(t)
-  const dest = beside(root)
-  t.after(() => rm(dest, { recursive: true, force: true }))
-  await writeMigration(await scanSource(root, "2026-12-16"), dest)
+  const { root, dest } = await built(t)
   const clean = await verifyMigration(root, dest)
   assert.deepEqual(clean.mismatches, [])
   assert.deepEqual(clean.sourceProblems, [])
@@ -206,11 +249,130 @@ test("verify passes on a fresh migration and catches a corrupted one", async (t)
   assert.equal(clean.reproduced, 5)
   assert.equal(clean.newTopics, 5)
   assert.equal(clean.accounted, 5)
+  assert.equal(clean.bodies, 5)
 
   await writeFile(join(dest, "global", "wsl-node.md"), "---\nscope: global\ntopic: wsl-node\nkind: memory\nsummary: \"rewritten by hand\"\n---\n# Node in WSL\n")
   const broken = await verifyMigration(root, dest)
   assert.ok(broken.mismatches.some((mismatch) => /summary .* does not carry the INDEX line/.test(mismatch)), JSON.stringify(broken.mismatches))
+  assert.ok(broken.mismatches.some((mismatch) => /body does not match the plan byte for byte/.test(mismatch)))
   assert.equal(broken.reproduced, clean.reproduced - 1)
+  assert.equal(broken.bodies, clean.bodies - 1)
+})
+
+test("the stronger verify catches a tampered body, dream log, metadata, an extra file and a missing stamp", async (t) => {
+  const { plan, dest } = await built(t)
+  assert.deepEqual((await verifyPlan(plan, dest)).mismatches, [])
+
+  const cases: Array<[string, string, (dest: string) => Promise<void>]> = [
+    [
+      "a body that drifted from the plan",
+      /body does not match the plan byte for byte/,
+      async (dest) =>
+        await writeFile(
+          join(dest, "global", "wsl-node.md"),
+          "---\nscope: global\ntopic: wsl-node\nkind: memory\nsummary: \"native node first on PATH\"\n---\n# Node in WSL, retold\n",
+        ),
+    ],
+    [
+      "a dream log that drifted",
+      /_dreams\.md: does not match the source byte for byte/,
+      async (dest) => await writeFile(join(dest, "_dreams.md"), (await readFile(join(dest, "_dreams.md"), "utf8")) + "- 2026-12-11 04:00 — extra\n"),
+    ],
+    [
+      "a dream log the plan carries, the build does not",
+      /the dream log the plan carries is missing/,
+      async (dest) => await rm(join(dest, "_dreams.md")),
+    ],
+    [
+      "metadata that disagrees with the plan",
+      /_pocket\.json: does not match the plan/,
+      async (dest) => await writeFile(join(dest, "penates", "_pocket.json"), '{ "remote": "github.com/me/other", "roots": {} }\n'),
+    ],
+    [
+      "a file the plan does not name",
+      /in the build, not named by the plan/,
+      async (dest) => await writeFile(join(dest, "global", "stray.md"), "# Stray\n"),
+    ],
+    [
+      "a stamp the build owes",
+      /_vault\.json: expected by the plan, absent in the build/,
+      async (dest) => await rm(join(dest, FORMAT_FILE)),
+    ],
+  ]
+  for (const [name, pattern, mutate] of cases) {
+    const fresh = await built(t)
+    await mutate(fresh.dest)
+    const result = await verifyPlan(fresh.plan, fresh.dest)
+    assert.ok(
+      result.mismatches.some((mismatch) => pattern.test(mismatch)),
+      `${name}: no mismatch matches ${pattern}: ${JSON.stringify(result.mismatches)}`,
+    )
+  }
+})
+
+test("the build refuses an overlapping or non-empty destination", async (t) => {
+  const root = await v1(t)
+  const dest = beside(root)
+  t.after(() => rm(dest, { recursive: true, force: true }))
+  const plan = await scanSource(root, "2026-12-16")
+  await assert.rejects(buildMigration(plan, join(root, "inside")), MigrationRefusal)
+  await mkdir(dest)
+  await writeFile(join(dest, "occupied"), "x\n")
+  await assert.rejects(buildMigration(plan, dest), /is not empty/)
+})
+
+test("the build refuses a destination that a symlink aims into the source", async (t) => {
+  const root = await v1(t)
+  const plan = await scanSource(root, "2026-12-16")
+  const linked = `${root}-link`
+  t.after(() => rm(linked, { force: true }))
+  await mkdir(join(root, "inside"), { recursive: true })
+  await symlink(join(root, "inside"), linked)
+  await assert.rejects(buildMigration(plan, linked), /overlaps/)
+  // A fresh destination under the symlinked parent resolves through it.
+  await assert.rejects(buildMigration(plan, join(linked, "child")), /overlaps/)
+})
+
+test("the build refuses while the scan carries problems, on both layers", async (t) => {
+  const root = await flawed(t, (root) => writeFile(join(root, "_global", "memory", "orphan.md"), "# Orphan\n"))
+  const dest = beside(root)
+  t.after(() => rm(dest, { recursive: true, force: true }))
+  const plan = await scanSource(root, "2026-12-16")
+  await assert.rejects(buildMigration(plan, dest), MigrationRefusal)
+  assert.deepEqual(await readdir(dest).then(() => "present", () => "absent"), "absent")
+  const dryRun = await cli(["--dry-run", "--root", root])
+  assert.equal(dryRun.status, 1, dryRun.stdout)
+  assert.match(dryRun.stdout, /vault migration — stopped/)
+  assert.match(dryRun.stdout, /result: stopped on 1 problem — nothing written/)
+  assert.deepEqual(await readdir(dest).then(() => "present", () => "absent"), "absent")
+})
+
+test("CRLF sources migrate as the core reads them: LF endings, the text intact", async (t) => {
+  const root = await v1(t)
+  const index = join(root, "_global", "INDEX.md")
+  await writeFile(index, (await readFile(index, "utf8")).replaceAll("\n", "\r\n"))
+  const topic = join(root, "_global", "memory", "wsl-node.md")
+  await writeFile(topic, (await readFile(topic, "utf8")).replaceAll("\n", "\r\n"))
+  const plan = await scanSource(root, "2026-12-16")
+  assert.deepEqual(plan.problems, [])
+  const node = plan.pockets.find((pocket) => pocket.source === "_global")?.topics.find((candidate) => candidate.topic === "wsl-node")
+  assert.ok(node !== undefined)
+  assert.equal(node.body, "# Node in WSL\n\nCore: native node first on PATH.\n\n- 2026-12-01 node 26.15.0 installed\n")
+  assert.equal(node.lines[0].summary, "native node first on PATH")
+})
+
+test("frontmatter that never closes stops the scan", async (t) => {
+  const root = await flawed(t, (root) => writeFile(join(root, "_global", "memory", "unclosed.md"), "---\nsource: ses_x\n\n# Never closed\n"))
+  const plan = await scanSource(root, "2026-12-16")
+  const found = problem(plan, /a header the core cannot read/)
+  assert.equal(found.where, "_global/memory/unclosed.md")
+})
+
+test("two source pockets mapping onto one destination name stop the scan", async (t) => {
+  const root = await flawed(t, (root) => mkdir(join(root, "global")))
+  const plan = await scanSource(root, "2026-12-16")
+  const found = problem(plan, /one pocket name in two source directories: global/)
+  assert.equal(found.where, "_global, global")
 })
 
 test("an INDEX line without a file stops the scan", async (t) => {
@@ -296,90 +458,213 @@ test("an entry the INDEX cannot route stops the scan", async (t) => {
   assert.equal(problem(plan, /the INDEX target "elsewhere\.md" does not name a topic file/).where, `_global/INDEX.md:${APPENDED_AT + 1}`)
 })
 
-test("the write refuses an overlapping or non-empty destination", async (t) => {
+test("the swap moves the build in and reverses a failed second rename", async () => {
+  const calls: string[] = []
+  const record = (from: string, to: string): Promise<void> => {
+    calls.push(`${from} → ${to}`)
+    return Promise.resolve()
+  }
+  await swapMigration("/vault", "/vault.prev-2026-12-16", record)
+  assert.deepEqual(calls, ["/vault → /vault.prev-2026-12-16", "/vault.new → /vault"])
+
+  calls.length = 0
+  const failsOnBuild = (from: string, to: string): Promise<void> =>
+    from === "/vault.new" ? Promise.reject(new Error("occupied")) : record(from, to)
+  await assert.rejects(swapMigration("/vault", "/vault.prev-2026-12-16", failsOnBuild), /occupied/)
+  assert.deepEqual(calls, ["/vault → /vault.prev-2026-12-16", "/vault.prev-2026-12-16 → /vault"])
+})
+
+test("a migration swaps the vault in place: the backup sits beside, the tools read the new layout", async (t) => {
   const root = await v1(t)
-  const dest = beside(root)
-  t.after(() => rm(dest, { recursive: true, force: true }))
-  const plan = await scanSource(root, "2026-12-16")
-  await assert.rejects(writeMigration(plan, join(root, "inside")), MigrationRefusal)
-  await mkdir(dest)
-  await writeFile(join(dest, "occupied"), "x\n")
-  await assert.rejects(writeMigration(plan, dest), /is not empty/)
+  const vault = vaultAt(root)
+  const outcome = await vault.migrate()
+  assert.ok(
+    outcome.kind === "migrated",
+    `expected migrated, got: ${renderMigration(outcome).join(" | ")}`,
+  )
+  const backup = `${root}.prev-2026-12-16`
+  assert.equal(outcome.backup, backup)
+  assert.deepEqual(outcome.verify.mismatches, [])
+  assert.deepEqual(outcome.plan.problems, [])
+
+  // The old layout sits in the backup, whole; the vault carries the new one.
+  assert.deepEqual((await readdir(backup)).sort(), V1_LAYOUT)
+  assert.deepEqual((await readdir(root)).sort(), ["_dreams.md", "_vault.json", "global", "penates"])
+  assert.equal(await readFile(join(root, FORMAT_FILE), "utf8"), serializeFormatStamp())
+  // No build and no lock stay behind.
+  assert.equal(await readdir(`${root}.new`).then(() => "present", () => "absent"), "absent")
+  assert.equal(await readdir(`${root}.lock`).then(() => "present", () => "absent"), "absent")
+
+  assert.equal(await vault.format(), "current")
+  const view = await vault.pocketView("global")
+  assert.match(view, /- wsl-node \(memory\) — native node first on PATH/)
+  await vault.write({ pocket: "global", topic: "wsl-node", kind: "memory", text: "a post-migration entry" })
+  const edited = await readFile(join(root, "global", "wsl-node.md"), "utf8")
+  assert.match(edited, /a post-migration entry/)
+
+  // A second run on the migrated root refuses: the vault is current now.
+  const again = await vault.migrate()
+  assert.ok(again.kind === "refused")
+  assert.equal(again.state, "current")
+  assert.match(again.message, /nothing to migrate/)
 })
 
-test("the write refuses a destination that a symlink aims into the source", async (t) => {
+test("a root stamped with format 0 declares the v1 layout and migrates", async (t) => {
   const root = await v1(t)
-  const plan = await scanSource(root, "2026-12-16")
-  const linked = `${root}-link`
-  t.after(() => rm(linked, { force: true }))
-  await mkdir(join(root, "inside"), { recursive: true })
-  await symlink(join(root, "inside"), linked)
-  await assert.rejects(writeMigration(plan, linked), /overlaps/)
-  // A fresh destination under the symlinked parent resolves through it.
-  await assert.rejects(writeMigration(plan, join(linked, "child")), /overlaps/)
+  await writeFile(join(root, FORMAT_FILE), serializeFormatStamp(0))
+  const outcome = await vaultAt(root).migrate()
+  assert.ok(outcome.kind === "migrated", `expected migrated, got ${outcome.kind}`)
+  assert.deepEqual(outcome.plan.problems, [])
+  assert.equal(outcome.plan.stamp, true)
+  assert.equal(await new Vault({ root, wsl: false }).format(), "current")
 })
 
-test("the write refuses while the scan carries problems, on both layers", async (t) => {
-  const root = await flawed(t, (root) => writeFile(join(root, "_global", "memory", "orphan.md"), "# Orphan\n"))
-  const dest = beside(root)
-  t.after(() => rm(dest, { recursive: true, force: true }))
-  const plan = await scanSource(root, "2026-12-16")
-  await assert.rejects(writeMigration(plan, dest), MigrationRefusal)
-  assert.deepEqual(await readdir(dest).then(() => "present", () => "absent"), "absent")
-  const run = await cli([root, dest])
-  assert.equal(run.status, 1, run.stdout)
-  assert.match(run.stdout, /vault migration — stopped before writing/)
-  assert.match(run.stdout, /result: stopped on 1 problem — nothing written/)
-  assert.deepEqual(await readdir(dest).then(() => "present", () => "absent"), "absent")
+test("migrate refuses every state that is not a v1 layout, and writes nothing", async (t) => {
+  const freshRoot = await mkdtemp(join(tmpdir(), "vault-fresh-"))
+  t.after(() => rm(freshRoot, { recursive: true, force: true }))
+  const fresh = await vaultAt(freshRoot).migrate()
+  assert.ok(fresh.kind === "refused")
+  assert.equal(fresh.state, "fresh")
+  assert.match(fresh.message, /nothing to migrate/)
+
+  const currentRoot = await mkdtemp(join(tmpdir(), "vault-current-"))
+  t.after(() => rm(currentRoot, { recursive: true, force: true }))
+  await writeFile(join(currentRoot, FORMAT_FILE), serializeFormatStamp())
+  const current = await vaultAt(currentRoot).migrate()
+  assert.ok(current.kind === "refused")
+  assert.equal(current.state, "current")
+  assert.match(current.message, /nothing to migrate/)
+
+  const newerRoot = await mkdtemp(join(tmpdir(), "vault-newer-"))
+  t.after(() => rm(newerRoot, { recursive: true, force: true }))
+  await mkdir(join(newerRoot, "global"))
+  await writeFile(join(newerRoot, FORMAT_FILE), serializeFormatStamp(2))
+  const newer = await vaultAt(newerRoot).migrate()
+  assert.ok(newer.kind === "refused")
+  assert.equal(newer.state, "newer")
+  assert.match(newer.message, /newer than this tool's format 1/)
+
+  const unknownRoot = await mkdtemp(join(tmpdir(), "vault-unknown-"))
+  t.after(() => rm(unknownRoot, { recursive: true, force: true }))
+  await writeFile(join(unknownRoot, "stray.md"), "# Stray\n")
+  const unknown = await vaultAt(unknownRoot).migrate()
+  assert.ok(unknown.kind === "refused")
+  assert.equal(unknown.state, "unknown")
+
+  // Nothing written anywhere: no build beside a refused root, no lock left.
+  for (const root of [freshRoot, currentRoot, newerRoot, unknownRoot]) {
+    assert.equal(await readdir(`${root}.new`).then(() => "present", () => "absent"), "absent")
+    assert.equal(await readdir(`${root}.lock`).then(() => "present", () => "absent"), "absent")
+  }
 })
 
-test("CRLF sources migrate as the core reads them: LF endings, the text intact", async (t) => {
+test("a build left behind by a crashed run is removed before the run starts", async (t) => {
   const root = await v1(t)
-  const index = join(root, "_global", "INDEX.md")
-  await writeFile(index, (await readFile(index, "utf8")).replaceAll("\n", "\r\n"))
-  const topic = join(root, "_global", "memory", "wsl-node.md")
-  await writeFile(topic, (await readFile(topic, "utf8")).replaceAll("\n", "\r\n"))
-  const plan = await scanSource(root, "2026-12-16")
-  assert.deepEqual(plan.problems, [])
-  const node = plan.pockets.find((pocket) => pocket.source === "_global")?.topics.find((candidate) => candidate.topic === "wsl-node")
-  assert.ok(node !== undefined)
-  assert.equal(node.body, "# Node in WSL\n\nCore: native node first on PATH.\n\n- 2026-12-01 node 26.15.0 installed\n")
-  assert.equal(node.lines[0].summary, "native node first on PATH")
+  const build = `${root}.new`
+  await mkdir(join(build, "global"), { recursive: true })
+  await writeFile(join(build, "global", "half.md"), "half-built")
+  // The crashed build carries the marker the build writes first.
+  await writeFile(join(build, "_migrate-build.json"), '{"migration-build": "2026-12-16"}\n')
+  const before = await hashTree(root)
+  const outcome = await vaultAt(root).migrate({ dry: true })
+  assert.ok(outcome.kind === "dry")
+  assert.equal(await readdir(build).then(() => "present", () => "absent"), "absent")
+  assert.equal(await readdir(`${root}.prev-2026-12-16`).then(() => "present", () => "absent"), "absent")
+  const after = await hashTree(root)
+  assert.equal(before.digest, after.digest)
 })
 
-test("frontmatter that never closes stops the scan", async (t) => {
-  const root = await flawed(t, (root) => writeFile(join(root, "_global", "memory", "unclosed.md"), "---\nsource: ses_x\n\n# Never closed\n"))
-  const plan = await scanSource(root, "2026-12-16")
-  const found = problem(plan, /a header the core cannot read/)
-  assert.equal(found.where, "_global/memory/unclosed.md")
+test("a foreign directory at <root>.new is refused, not removed", async (t) => {
+  const root = await v1(t)
+  const build = `${root}.new`
+  await mkdir(join(build, "mine"), { recursive: true })
+  await writeFile(join(build, "mine", "keep.txt"), "keep me")
+  await assert.rejects(vaultAt(root).migrate({ dry: true }), (error: unknown) => {
+    assert.ok(error instanceof MigrationRefusal, `expected a MigrationRefusal, got ${String(error)}`)
+    assert.match(error.message, /carries no migration build marker/)
+    return true
+  })
+  // The foreign tree survives; the vault is untouched.
+  assert.equal(await readFile(join(build, "mine", "keep.txt"), "utf8"), "keep me")
+  assert.deepEqual((await readdir(root)).sort(), V1_LAYOUT)
 })
 
-test("two source pockets mapping onto one destination name stop the scan", async (t) => {
-  const root = await flawed(t, (root) => mkdir(join(root, "global")))
-  const plan = await scanSource(root, "2026-12-16")
-  const found = problem(plan, /one pocket name in two source directories: global/)
-  assert.equal(found.where, "_global, global")
+test("an absent root beside a backup refuses with the recovery named", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "vault-torn-"))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  // A swap that died between its two renames: the vault path holds nothing,
+  // the backup sits beside it.
+  await mkdir(`${root}.prev-2026-12-16`, { recursive: true })
+  const outcome = await vaultAt(root).migrate()
+  assert.ok(outcome.kind === "refused")
+  assert.equal(outcome.state, "fresh")
+  assert.match(outcome.message, /died between its two renames/)
+  assert.match(outcome.message, /rename the backup back by hand/)
 })
 
-test("the CLI dry-run reports and exits by the result; write and verify wire through", async (t) => {
+test("a backup left by an earlier run today refuses instead of colliding", async (t) => {
+  const root = await v1(t)
+  await mkdir(`${root}.prev-2026-12-16`)
+  await assert.rejects(vaultAt(root).migrate(), (error: unknown) => {
+    assert.ok(error instanceof MigrationRefusal, `expected a MigrationRefusal, got ${String(error)}`)
+    assert.match(error.message, /an earlier run today left its backup/)
+    return true
+  })
+  // Nothing was built and the vault is untouched.
+  assert.equal(await readdir(`${root}.new`).then(() => "present", () => "absent"), "absent")
+  assert.deepEqual((await readdir(root)).sort(), V1_LAYOUT)
+})
+
+test("a build that fails its verify is discarded and the vault stays untouched", async (t) => {
+  const root = await v1(t)
+  // The verify seam forces what production never reaches honestly: a build
+  // that disagrees with its own plan.
+  const outcome = await runMigration(root, { day: "2026-12-16", verify: async () => forced(["forced mismatch"]) })
+  assert.ok(outcome.kind === "aborted", `expected aborted, got: ${renderMigration(outcome).join(" | ")}`)
+  assert.match(outcome.reason, /failed its verify/)
+  assert.match(renderMigration(outcome).join("\n"), /the vault is untouched, the failed build is removed/)
+  assert.equal(await readdir(`${root}.new`).then(() => "present", () => "absent"), "absent")
+  assert.deepEqual((await readdir(root)).sort(), V1_LAYOUT)
+})
+
+test("a source that changes under the run is treated the same way", async (t) => {
+  const root = await v1(t)
+  // The hash seam reports a different digest after the build: someone wrote
+  // into the source while the run worked.
+  let call = 0
+  const hash = async (): Promise<{ digest: string; files: number }> => (call++ === 0 ? { digest: "before", files: 11 } : { digest: "after", files: 11 })
+  const outcome = await runMigration(root, { day: "2026-12-16", hash })
+  assert.ok(outcome.kind === "aborted", `expected aborted, got: ${renderMigration(outcome).join(" | ")}`)
+  assert.match(outcome.reason, /the source changed while the migration ran/)
+  assert.equal(outcome.hash.before, "before")
+  assert.equal(outcome.hash.after, "after")
+  assert.equal(await readdir(`${root}.new`).then(() => "present", () => "absent"), "absent")
+  assert.deepEqual((await readdir(root)).sort(), V1_LAYOUT)
+})
+
+test("the CLI dry-run reports and exits by the result; verify wires through", async (t) => {
   const clean = await v1(t)
-  const cleanRun = await cli([clean, "--dry-run"])
+  const cleanRun = await cli(["--dry-run", "--root", clean])
   assert.equal(cleanRun.status, 0, cleanRun.stdout)
   assert.match(cleanRun.stdout, /result: clean — dry-run only, nothing written/)
   assert.match(cleanRun.stdout, /problems: none/)
 
   const dirty = await flawed(t, (root) => writeFile(join(root, "_global", "memory", "orphan.md"), "# Orphan\n"))
-  const dirtyRun = await cli([dirty, "--dry-run"])
+  const dirtyRun = await cli(["--dry-run", "--root", dirty])
   assert.equal(dirtyRun.status, 1, dirtyRun.stdout)
   assert.match(dirtyRun.stdout, /result: stopped on 1 problem — nothing written/)
   assert.equal((await hashTree(dirty)).files, 11)
 
+  // An unknown, empty or incomplete argument is a usage error, not a migration.
+  assert.equal((await cli(["--bogus"])).status, 2)
+  assert.equal((await cli(["--root"])).status, 2)
+  assert.equal((await cli(["--root", ""])).status, 2)
+
   const dest = beside(clean)
   t.after(() => rm(dest, { recursive: true, force: true }))
-  const written = await cli([clean, dest])
-  assert.equal(written.status, 0, written.stdout)
-  assert.match(written.stdout, /result: written — 2 pockets, 5 topic files, _dreams\.md copied/)
+  await buildMigration(await scanSource(clean, "2026-12-16"), dest)
   const verified = await cli(["--verify", clean, dest])
   assert.equal(verified.status, 0, verified.stdout)
   assert.match(verified.stdout, /result: verified/)
+  assert.match(verified.stdout, /bodies byte for byte: 5/)
 })
