@@ -4,7 +4,7 @@
  */
 
 import { randomBytes } from "node:crypto"
-import { mkdir, open, readFile, rename, rm, stat, utimes } from "node:fs/promises"
+import { mkdir, link, open, readFile, rename, rm, stat, utimes } from "node:fs/promises"
 import { basename, dirname, join } from "node:path"
 
 const tails = new Map<string, Promise<unknown>>()
@@ -44,11 +44,16 @@ export interface LockOptions {
   timeoutMs?: number
   /** How often to retry while the lock is held, milliseconds. */
   retryMs?: number
-  /** A lock older than this is a dead holder's leftover and is broken, milliseconds. */
+  /**
+   * A lock older than this is a dead holder's leftover and is broken,
+   * milliseconds. The default keeps it under the default timeout, so the
+   * first waiter does the breaking within its own patience instead of
+   * timing out.
+   */
   staleMs?: number
 }
 
-const LOCK_DEFAULTS = { timeoutMs: 10_000, retryMs: 25, staleMs: 15_000 }
+const LOCK_DEFAULTS = { timeoutMs: 10_000, retryMs: 25, staleMs: 8_000 }
 
 /** The write could not start: another process held the lock for too long. */
 export class LockTimeout extends Error {
@@ -60,13 +65,17 @@ export class LockTimeout extends Error {
 
 /**
  * Runs `task` under a lock file beside the target: two peer-room panes are
- * two processes writing one pocket, and only an exclusive create on the
- * filesystem arbitrates between them. The lock file carries its holder's
- * token; a holder refreshes the file's mtime while its task runs — a long
- * task is alive, not stale — and a lock that still outgrows `staleMs`
- * belongs to a dead holder and is broken. Releasing removes the file only
- * while it still carries our token, so a holder that was broken does not
- * unlink the lock of whoever broke it.
+ * two processes writing one pocket, and only the filesystem arbitrates
+ * between them. The lock file carries its holder's token; a holder
+ * refreshes the file's mtime while its task runs — a long task is alive,
+ * not stale — and a lock that still outgrows `staleMs` belongs to a dead
+ * holder and is broken.
+ *
+ * Both the break and the release move the file aside under a unique name
+ * first, then judge it by its token: the rename lands for exactly one
+ * contender, so two waiters that lost their holder together cannot both
+ * end up inside, and the holder that was broken finds a foreign token and
+ * returns the file instead of unlinking the lock of whoever broke it.
  */
 export async function withLock<T>(path: string, task: () => Promise<T>, options: LockOptions = {}): Promise<T> {
   const { timeoutMs, retryMs, staleMs } = { ...LOCK_DEFAULTS, ...options }
@@ -78,6 +87,12 @@ export async function withLock<T>(path: string, task: () => Promise<T>, options:
       const handle = await open(lock, "wx")
       try {
         await handle.writeFile(token, "utf8")
+      } catch (error) {
+        // An empty lock holds the name with no token for anyone to judge:
+        // take it back before rethrowing, or it sits there until it goes
+        // stale.
+        await rm(lock, { force: true }).catch(() => {})
+        throw error
       } finally {
         await handle.close()
       }
@@ -85,17 +100,13 @@ export async function withLock<T>(path: string, task: () => Promise<T>, options:
     } catch (error) {
       if (!isExists(error)) throw error
     }
-    try {
-      const info = await stat(lock)
-      if (Date.now() - info.mtimeMs > staleMs) {
-        await rm(lock, { force: true })
-        continue
-      }
-    } catch {
-      continue // the lock vanished — try to take it at once
-    }
+    const judged = await judgeLock(lock, staleMs)
+    if (judged === "broken") continue // we freed the name — take it, whatever the clock says
+    // Every waiting turn ends here, sleeping or not: a name that never
+    // opens — a dangling symlink reads back as missing forever — still
+    // ends in a timeout instead of spinning hot without one.
     if (Date.now() >= deadline) throw new LockTimeout(lock, timeoutMs)
-    await sleep(retryMs)
+    if (judged === "held") await sleep(retryMs)
   }
   // The heartbeat fires every third of the stale window and touches the
   // file only while it still carries this holder's token: a lock that was
@@ -113,8 +124,106 @@ export async function withLock<T>(path: string, task: () => Promise<T>, options:
     return await task()
   } finally {
     clearInterval(beat)
-    if ((await readText(lock)) === token) await rm(lock, { force: true }).catch(() => {})
+    await releaseLock(lock, token)
   }
+}
+
+/** What one judging turn of the wait loop decided about the lock. */
+type Judged =
+  /** Somebody holds it, alive or not yet stale: sleep and look again. */
+  | "held"
+  /** The name is free for the moment: retry the create at once. */
+  | "vanished"
+  /** We broke a provably dead holder's lock: the name is ours to take,
+   * whatever the clock says. */
+  | "broken"
+
+/** The lock file's token: null when the file is gone, undefined when it
+ * cannot be read — the two answers that mean "not judging this file". */
+async function readToken(path: string): Promise<string | null | undefined> {
+  return readText(path).catch(() => undefined)
+}
+
+/**
+ * One turn of the wait loop on a lock this process does not hold: judges
+ * the holder and breaks the lock when the holder is provably dead.
+ */
+async function judgeLock(lock: string, staleMs: number): Promise<Judged> {
+  // The holder's identity is read before the file's age: judged the other
+  // way round, a lock replaced between the two reads would pass its fresh
+  // replacement off as the stale file, and the break would hit a living
+  // holder. Whatever moved in after the read fails the token check below.
+  const seen = await readToken(lock)
+  if (seen === null) return "vanished" // gone — the create decides who holds it now
+  if (seen === undefined) return "held" // unreadable — wait under the deadline
+  let stale: boolean
+  try {
+    stale = Date.now() - (await stat(lock)).mtimeMs > staleMs
+  } catch (error) {
+    return isMissing(error) ? "vanished" : "held"
+  }
+  if (!stale) return "held"
+  // The holder looks dead. Move the file aside — only one contender's
+  // rename lands — and judge it by the token read at the name: the file we
+  // saw goes away for good, anything else is somebody else's and goes back.
+  const aside = `${lock}.${process.pid}.${randomBytes(6).toString("hex")}.stale`
+  try {
+    await rename(lock, aside)
+  } catch (error) {
+    return isMissing(error) ? "vanished" : "held" // another contender moved it first
+  }
+  const held = await readToken(aside)
+  if (held === seen) {
+    await rm(aside, { force: true }).catch(() => {})
+    return "broken"
+  }
+  if (held === null) return "vanished" // nothing to return — the name is free
+  await putBack(aside, lock)
+  return "held"
+}
+
+/**
+ * Releases the lock by the same move-aside-and-judge procedure the break
+ * uses: the rename decides which contender acts on the name, and the
+ * token decides whether the file is ours to remove. The token read before
+ * the grab turns the routine release of a broken holder — its lock was
+ * taken over while it ran — into a no-op: grabbing first would move the
+ * successor's live lock aside and leave the name vacant for a waiter
+ * while the file is being judged. What the grab still catches, a holder
+ * that was broken between the read and the rename, is judged by token:
+ * ours goes away, a foreign file goes back to its name.
+ */
+async function releaseLock(lock: string, token: string): Promise<void> {
+  if ((await readToken(lock)) !== token) return // not ours at the name — nothing to release
+  const aside = `${lock}.${process.pid}.${randomBytes(6).toString("hex")}.release`
+  try {
+    await rename(lock, aside)
+  } catch {
+    return // gone, or nothing we can take down — either way not ours now
+  }
+  const held = await readToken(aside)
+  if (held === token) {
+    await rm(aside, { force: true }).catch(() => {})
+    return
+  }
+  await putBack(aside, lock)
+}
+
+/** Returns the file to the name it was moved from without replacing
+ * whatever took the name meanwhile: the hard link lands only on a free
+ * name, and a refused return bins the file — off its name it is invisible
+ * to its holder and serves nobody. */
+async function putBack(aside: string, lock: string): Promise<void> {
+  try {
+    await link(aside, lock)
+  } catch (error) {
+    if (!isExists(error)) {
+      // A filesystem without hard links still gets the file back, at the
+      // old cost of replacing whatever took the name meanwhile.
+      await rename(aside, lock).catch(() => {})
+    }
+  }
+  await rm(aside, { force: true }).catch(() => {})
 }
 
 /**
