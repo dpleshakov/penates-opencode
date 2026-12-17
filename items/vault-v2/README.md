@@ -15,7 +15,7 @@ The agent's own cross-session memory for OpenCode: pockets of plain Markdown top
 - `plugin/adapter.ts` → `plugins/vault/adapter.ts` — the tool definitions and
   the mapping onto the core
 - `plugin/hooks.ts` → `plugins/vault/hooks.ts` — the start view, the subagent
-  tool carve-out, the archive nudge
+  tool carve-out, the archive nudge, the event pump
 - `plugin/plan.ts` → `plugins/vault/plan.ts` — the plan-mode carve-out
 - `plugin/migrate.ts` → `plugins/vault/migrate.ts` — the migration's command
   line: a wrapper over the core, runs on plain node
@@ -66,27 +66,27 @@ The vault lives at `~/.config/opencode/vault`, one directory per pocket, and is 
 
 ## Vault format
 
-The stamp decides what the vault will take. Only a `fresh` or a `current` vault writes; in every other state the start view shows a format notice instead of pockets, every tool refuses with the same notice, and the notice's standing instruction is: tell the user. The states, in the plugin's own words:
+The stamp decides what the vault will take. Only a `fresh` or a `current` vault writes; in every other state the start view shows a format notice instead of pockets, every vault tool but `vault.migrate` refuses with the same notice, and the notice's standing instruction is: tell the user. The states, in the plugin's own words:
 
 - `fresh` — no vault yet, or an empty root: writable, and the first write stamps it.
 - `current` — the stamp names the format this plugin writes: everything open.
 - `legacy` — a v1 layout — `_paths.json` at the root, or `INDEX.md` in a pocket — with no stamp: format 0, closed until migrated.
 - `older` — the stamp is behind this plugin's format: closed until migrated.
 - `newer` — the stamp is ahead of it: closed until the item is updated; never edit the stamp by hand.
-- `unknown` — a populated root with no stamp and no v1 signs, or a stamp that will not read: closed; either a stamp belongs at the root or the root has to be emptied, and the user decides which.
+- `unknown` — a populated root with no stamp and no v1 signs, or a stamp that will not read: closed. The path may not be a vault at all — `$VAULT_DIR` points wherever it points; the user looks and decides. Writing the missing stamp is one repair, emptying the root the other — and the emptying waits for the user's confirmation that nothing of theirs is in it.
 - `torn` — the vault path holds nothing while a `<root>.prev-<day>` backup sits beside it: the last migration died between its two renames; closed until the backup is renamed back by hand.
 
 ## Migrating a script-era vault
 
-`vault.migrate` converts a v1 vault — per-pocket `INDEX.md` and `memory`/`todo`/`docs`, a registry at the root — into the flat layout the plugin reads, and the same pass is available as a command line for runs outside a session; both drive one core. The migration runs on the user's word, like a dream. The command line and the test suite run on plain node — a runtime that strips TypeScript types by default: Node 23.6 or newer, or Bun. Run from this item's directory:
+`vault.migrate` converts a v1 vault — per-pocket `INDEX.md` and `memory`/`todo`/`docs`, a registry at the root — into the flat layout the plugin reads, and the same pass is available as a command line for runs outside a session; both drive one core. The migration runs on the user's word, like a dream. The command line and the test suite run on plain node — a runtime that strips TypeScript types by default: Node 23.6 or newer, or Bun. Three commands; `<path to migrate.ts>` is the file's path — `plugin/migrate.ts` in the item, `~/.config/opencode/plugins/vault/migrate.ts` in the installed copy:
 
-    node plugin/migrate.ts --dry-run              # report only, nothing written
-    node plugin/migrate.ts                        # migrate in place, a backup kept beside
-    node plugin/migrate.ts --verify <old> <new>   # old INDEX lines vs the new vault
+    node <path to migrate.ts> --dry-run              # report only, nothing written
+    node <path to migrate.ts>                        # migrate in place, a backup kept beside
+    node <path to migrate.ts> --verify <old> <new>   # old INDEX lines vs the new vault
 
-The same three commands run against the installed copy: `node ~/.config/opencode/plugins/vault/migrate.ts --dry-run`. The file ships so the migration is reachable without the kit checkout.
+The file ships in the installed copy, so the migration is reachable without the kit checkout.
 
-Without `--root <dir>` the root is `$VAULT_DIR`, else under the opencode config. The migration takes the root lock for the whole pass and reads the source only — every run hashes it before and after to prove that. It stops with a report and nothing written when the v1 vault does not match its own INDEX; a clean scan is built beside the vault into `<root>.new`, verified line by line and byte for byte against the old INDEX, then swapped in: the old layout steps aside as `<root>.prev-<day>`, and the report names it — deleting a backup is the hand's job. Pockets keep their names; `_global` becomes `global`.
+Without `--root <dir>` the root is `$VAULT_DIR`, else under the opencode config. The migration takes the root lock for the whole pass and reads the source only — every run hashes it before and after to prove that. It stops with a report and nothing written when the v1 vault does not match its own INDEX; one stop has its own name: two INDEX lines on one topic. The v1 protocol lets a topic carry two lines — two events between dreams — and the migration refuses to choose one of them for the summary; merge the lines in the INDEX by hand, then run again. A clean scan is built beside the vault into `<root>.new`, verified line by line and byte for byte against the old INDEX, then swapped in: the old layout steps aside as `<root>.prev-<day>`, and the report names it — deleting a backup is the hand's job. Pockets keep their names; `_global` becomes `global`. A copy taken for a trial keeps its dates only if taken with them — `cp -a`: a migrated topic's `updated` header is the old file's mtime, and a copy taken without them dates every topic with the day of the copying.
 
 Two refusals are cleared by hand. The backup's name for today is taken — an earlier run today left its `<root>.prev-<day>`: delete or move it, then run again. A full `<root>.new` carries no build marker — a run killed between the verify and the swap: remove it by hand if it is yours, since the run removes only its own half-built trees.
 
@@ -94,13 +94,13 @@ Two v1 shapes are refused by name and carried by no run: a `members/` directory 
 
 ## Nudges
 
-The archive nudge is always on: when a top-level session that did meaningful work is archived without a single write, one synthetic message asks it to save what it learned. The idle nudge — off by default — fires that same one nudge earlier, the first time the session sits idle after such work. On a locked format neither fires — there is nothing to write into:
+The archive nudge is always on: when a top-level session that did meaningful work is archived without a single write, one synthetic message asks it to save what it learned. The idle nudge — off by default — fires that same one nudge earlier, the first time the session sits idle after such work:
 
 ```jsonc
 "plugins": [{ "package": "./plugins/vault", "options": { "idleNudge": true } }]
 ```
 
-An explicit entry for the same directory takes the place of the discovered one, so the plugin still loads once and receives its options.
+An explicit entry for the same directory takes the place of the discovered one, so the plugin still loads once and receives its options. On a locked format neither fires — there is nothing to write into.
 
 ## Types and tests
 

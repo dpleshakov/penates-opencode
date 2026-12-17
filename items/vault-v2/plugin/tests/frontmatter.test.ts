@@ -22,7 +22,7 @@ const fields = {
   summary: 'Core: the design decisions, kept "for future tuning"',
   created: "2026-12-14",
   updated: "2026-12-14",
-  source: "ses_d8fbc2593ffem1q5",
+  source: "ses_fixture0001",
 }
 
 function document(header: Header | null, body = "\n- 2026-12-14 an entry\n"): Document {
@@ -48,7 +48,7 @@ test("a header the tool writes reads back field for field", () => {
       'summary: "Core: the design decisions, kept \\"for future tuning\\""',
       "created: 2026-12-14",
       "updated: 2026-12-14",
-      "source: ses_d8fbc2593ffem1q5",
+      "source: ses_fixture0001",
       "---",
       "",
       "- 2026-12-14 an entry",

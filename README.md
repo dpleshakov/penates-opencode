@@ -61,10 +61,18 @@ tool itself.
   checklists verified against the code, ending in a ready-to-publish verdict.
   The item also installs a `Preflight` section into the target's `AGENTS.md`
   that makes the gate mandatory before every commit.
-- **vault** — persistent cross-session memory for projects, kept outside every
-  repository: the `vault.py` resolver (keyed by project path, shared vaults for
-  repo copies) and the read/write protocol the agents follow. Memory data stays
-  machine-local; the item carries only the mechanism. Requires `python3`.
+- **vault** — the same memory for machines on the opencode v1 line: the
+  `vault.py` resolver (keyed by project path, shared vaults for repo copies)
+  and the read/write protocol the agents follow. Memory data stays
+  machine-local; the item carries only the mechanism. Requires `python3`. The
+  two vault items are variants of one capability — install the one matching
+  the machine's opencode line.
+- **vault-v2** — the agent's cross-session memory as opencode-v2 plugin tools (tag
+  `opencode-v2`, installs into `plugins/vault/`): six tools under one namespace —
+  read, search, write, review, dream, and a migration from the script-era layout —
+  with the start view injected into every top-level session and one archive nudge
+  for work that closed without a write. Memory data stays machine-local. The v1
+  twin is `vault`.
 - **writing** — register and conventions for prose stored in a repository or sent to
   people: the skill plus the `Deliverables` rules it owns in the target's `AGENTS.md`.
   If that file arrives from elsewhere with the section already inside, remove the

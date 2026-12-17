@@ -7,9 +7,23 @@
 
 import { Plugin } from "@opencode/plugin"
 
-import { NAMESPACE_DESCRIPTION, TOOL_SPECS, isTopLevel, marksAsWrite, sessionFactsOf, type SessionList } from "./adapter.ts"
-import { NUDGE_TEXT, SessionTracker, frozenView, guardVaultCall, needsFreeze, noteToolCall, removeVaultTools, shouldNudge, unfreezeView } from "./hooks.ts"
-import { Vault, defaultVaultRoot } from "./core/index.ts"
+import { NAMESPACE_DESCRIPTION, TOOL_SPECS, isTopLevel, sessionFactsOf, type SessionList } from "./adapter.ts"
+import {
+  ARCHIVED_NUDGE_TEXT,
+  IDLE_NUDGE_TEXT,
+  SessionTracker,
+  formatBlocked,
+  frozenView,
+  guardVaultCall,
+  needsFreeze,
+  noteToolCall,
+  noteVaultResult,
+  pumpEvents,
+  removeVaultTools,
+  shouldNudge,
+  unfreezeView,
+} from "./hooks.ts"
+import { Vault, defaultVaultRoot, errorText } from "./core/index.ts"
 import { allowVaultMemory } from "./plan.ts"
 
 export default Plugin.define({
@@ -46,17 +60,13 @@ export default Plugin.define({
             }
             const output = await tool.run(input, session, vault, list)
             const content = typeof output === "string" ? output : output.content
-            // A landed write is the one thing that silences the nudge; a
-            // session the context hook never saw has no state to mark,
-            // and a call that only read — a view, a search, a review, a
-            // dream program, a migration — landed nothing. A migration
-            // that swapped the vault in makes the frozen view stale: the
-            // next model call computes the real pockets.
+            // The rule of a landed call lives in hooks: a landed write is
+            // the one thing that silences the nudge, and a migration that
+            // swapped the vault in unfreezes the session's frozen view —
+            // the vault it froze is gone. A session the context hook never
+            // saw has no state to note.
             const state = tracker.peek(context.sessionID)
-            if (state !== undefined) {
-              if (marksAsWrite(tool.name, input)) state.wrote = true
-              if (typeof output !== "string" && output.unfreeze === true) unfreezeView(state)
-            }
+            if (state !== undefined) noteVaultResult(state, tool.name, input, output)
             return { content }
           },
         })
@@ -94,11 +104,21 @@ export default Plugin.define({
     })
 
     // The start view rides in the system of every top-level model call,
-    // frozen on the session's first — and frozen again when a migration
-    // unfroze it: the vault it froze is gone. A child's toolset loses the
-    // vault tools instead. The format read travels with the view.
+    // frozen on the session's first — and frozen again when it goes stale.
+    // A child's toolset loses the vault tools instead. The format read
+    // travels with the view.
     await ctx.session.hook("context", async (event) => {
       let state = tracker.peek(event.sessionID)
+      // A session frozen on a format notice re-reads the format on every
+      // model call: the migration runs in the session that asked for it,
+      // but the vault it unlocks is the one every other pane and tab froze
+      // against — without the re-read they would carry the notice, and
+      // their silence, for as long as they live. Unfreezing hands the next
+      // freeze below the real pockets. A current format pays nothing.
+      if (state !== undefined && formatBlocked(state.format)) {
+        const now = await vault.format()
+        if (now !== state.format) unfreezeView(state)
+      }
       if (state === undefined || needsFreeze(state)) {
         const facts = sessionFactsOf(await ctx.session.get({ sessionID: event.sessionID }))
         if (state === undefined) state = tracker.open(event.sessionID, isTopLevel(facts))
@@ -127,34 +147,41 @@ export default Plugin.define({
 
     // One nudge per session, at the moment the user closes it — or, with
     // idleNudge on, the first time the session sits idle after that work.
-    const nudge = async (sessionID: string): Promise<void> => {
+    // Each path carries its own text: on the idle path nobody archives
+    // anything, so a text about archiving would lie about the moment.
+    const nudge = async (sessionID: string, text: string, kind: string): Promise<void> => {
       const state = tracker.peek(sessionID)
-      if (!shouldNudge(state) || state === undefined) return
+      if (state === undefined || !shouldNudge(state)) return
       state.nudged = true
       try {
-        await ctx.session.synthetic({ sessionID, text: NUDGE_TEXT })
-      } catch {
+        await ctx.session.synthetic({ sessionID, text })
+      } catch (error) {
         state.nudged = false
+        // An undelivered nudge must not look like a delivered one.
+        console.warn(`[vault] the ${kind} nudge was not delivered: ${errorText(error)}`)
       }
     }
 
     const controller = new AbortController()
-    void (async () => {
-      for await (const event of ctx.event.subscribe({
-        types: ["session.archived", "session.deleted"],
-        signal: controller.signal,
-      })) {
+    // The pump renews its subscription on its own: a dropped event stream
+    // must not take the archive nudge down with it until the next reload.
+    void pumpEvents({
+      subscribe: () => ctx.event.subscribe({ types: ["session.archived", "session.deleted"], signal: controller.signal }),
+      handle: async (event) => {
         if (event.type === "session.deleted") {
           tracker.forget(event.data.sessionID)
-          continue
+          return
         }
-        await nudge(event.data.sessionID)
-      }
-    })()
+        await nudge(event.data.sessionID, ARCHIVED_NUDGE_TEXT, "archive")
+      },
+      signal: controller.signal,
+      log: (message) => console.warn(message),
+      wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    })
 
     if (ctx.options.idleNudge === true) {
       await ctx.session.hook("experimental.idle", async (event) => {
-        await nudge(event.sessionID)
+        await nudge(event.sessionID, IDLE_NUDGE_TEXT, "idle")
       })
     }
 

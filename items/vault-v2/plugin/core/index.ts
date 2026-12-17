@@ -1,7 +1,7 @@
 /**
  * The vault core: everything the tools do, with no dependency on the plugin
- * SDK. `Vault` is the entry point; the rest is what the adapter and the
- * tests need by name.
+ * SDK. `Vault` is the entry point; the rest is what the adapter, the
+ * hooks, the entry file and the CLI need by name.
  */
 
 export type { Entry, TopicInfo } from "./document.ts"
@@ -40,6 +40,7 @@ export {
 } from "./format.ts"
 export type { MigrateOutcome, Plan, SourceHash, VerifyResult } from "./migrate.ts"
 export {
+  errorText,
   MigrationRefusal,
   MigrationTorn,
   buildMigration,

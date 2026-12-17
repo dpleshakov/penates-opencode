@@ -4,7 +4,10 @@ import { test } from "node:test"
 import { closestNames, dateProblem, inspectText, isKind, isStatus, nameProblem } from "../core/text.ts"
 
 test("a name is one filename-safe path component", () => {
-  for (const name of ["global", "penates", "personal_penates-opencode", ".config_opencode", "a.b", "x_1", "Проект-1"]) {
+  // The Cyrillic name sits in escapes, so the sources carry no raw
+  // non-English letters; the letter check runs on real Cyrillic all the same.
+  const cyrillic = "\u041f\u0440\u043e\u0435\u043a\u0442-1"
+  for (const name of ["global", "penates", "personal_penates-opencode", ".config_opencode", "a.b", "x_1", cyrillic]) {
     assert.equal(nameProblem(name), null, name)
   }
   const refused: Array<[string, RegExp]> = [
@@ -28,8 +31,8 @@ test("a name is bounded in bytes too, so no suffix can overflow the filesystem's
   assert.match(nameProblem("x".repeat(129)) ?? "", /128 characters/)
   // 73 CJK letters sit within the 128-character limit but count 219 bytes
   // in UTF-8: the byte ceiling refuses them before any directory is created.
-  assert.match(nameProblem("漢".repeat(73)) ?? "", /218 bytes/)
-  assert.equal(nameProblem("漢".repeat(72)), null)
+  assert.match(nameProblem("\u6f22".repeat(73)) ?? "", /218 bytes/)
+  assert.equal(nameProblem("\u6f22".repeat(72)), null)
 })
 
 test("kinds and statuses are closed lists", () => {

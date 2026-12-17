@@ -2,22 +2,29 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 
 import {
+  ARCHIVED_NUDGE_TEXT,
+  IDLE_NUDGE_TEXT,
   MUTATING_TOOLS,
-  NUDGE_TEXT,
+  OPEN_FORMATS,
+  RESUBSCRIBE_MS,
   SHELL_CALLS,
   SHELL_TOOL,
   SessionTracker,
-  SILENCED_FORMATS,
   VAULT_TOOL_IDS,
+  formatBlocked,
   frozenView,
   guardVaultCall,
   needsFreeze,
   noteToolCall,
+  noteVaultResult,
+  pumpEvents,
   removeVaultTools,
   shouldNudge,
   unfreezeView,
   type SessionState,
+  type VaultEvent,
 } from "../hooks.ts"
+import { TOOL_SPECS } from "../adapter.ts"
 import { VaultError } from "../core/index.ts"
 
 test("the vault tools leave a child session's toolset, in both spellings, and only them", () => {
@@ -120,13 +127,18 @@ test("the nudge decision: one per session, only after real work, only unwritten,
   assert.equal(shouldNudge(wrote), false)
   const nudged = { ...oneEdit, nudged: true }
   assert.equal(shouldNudge(nudged), false)
-  // A locked format silences the nudge — unknown included: it is a known
-  // state, and every tool refuses on it. Only fresh, current and a format
-  // never read keep the nudge.
-  for (const format of SILENCED_FORMATS) {
+  // The nudge is silenced by every state but the two writable ones — the
+  // allowlist decides, so a state added later locks too. Unknown silences:
+  // it is a known state, and every tool refuses on it. A format never read
+  // (undefined) keeps the nudge — the write's own refusal says what is wrong.
+  assert.deepEqual([...OPEN_FORMATS].sort(), ["current", "fresh"])
+  for (const format of ["legacy", "older", "newer", "unknown", "torn"] as const) {
+    assert.equal(formatBlocked(format), true, format)
     assert.equal(shouldNudge({ ...oneEdit, format }), false, format)
   }
-  assert.deepEqual([...SILENCED_FORMATS].sort(), ["legacy", "newer", "older", "torn", "unknown"])
+  assert.equal(formatBlocked(undefined), false)
+  assert.equal(formatBlocked("fresh"), false)
+  assert.equal(formatBlocked("current"), false)
   assert.equal(shouldNudge({ ...oneEdit, format: "current" }), true)
   assert.equal(shouldNudge({ ...oneEdit, format: "fresh" }), true)
 })
@@ -143,21 +155,169 @@ test("a child session's vault call is refused outright", () => {
   assert.doesNotThrow(() => guardVaultCall(top))
 })
 
-test("the nudge text names the moment and the tool; the removal list is pinned", () => {
-  assert.match(NUDGE_TEXT, /archived/)
-  assert.match(NUDGE_TEXT, /vault\.write/)
-  assert.deepEqual([...VAULT_TOOL_IDS], [
-    "vault_read",
-    "vault_search",
-    "vault_write",
-    "vault_review",
-    "vault_dream",
-    "vault_migrate",
-    "vault.read",
-    "vault.search",
-    "vault.write",
-    "vault.review",
-    "vault.dream",
-    "vault.migrate",
-  ])
+test("a completed vault call is noted: a landed write silences, a migration unfreezes, the rest do nothing", () => {
+  const base = (): SessionState => ({ topLevel: true, view: "the notice", format: "legacy", wrote: false, nudged: false, mutating: 0, shells: 0 })
+
+  const written = base()
+  noteVaultResult(written, "write", { pocket: "p", topic: "t", kind: "memory", text: "landed" }, "entry 2026-12-14 — appended — p/t")
+  assert.equal(written.wrote, true)
+  assert.equal(written.view, "the notice")
+
+  const stamped = base()
+  noteVaultResult(stamped, "dream", { done: "replayed two sessions" }, "stamped: /vault/_dreams.md")
+  assert.equal(stamped.wrote, true)
+
+  const program = base()
+  noteVaultResult(program, "dream", {}, "the dream program")
+  assert.equal(program.wrote, false)
+
+  const read = base()
+  noteVaultResult(read, "search", { query: "anything" }, "no hits")
+  assert.equal(read.wrote, false)
+
+  const migrated = base()
+  noteVaultResult(migrated, "migrate", {}, { content: "vault migration — migrated", unfreeze: true })
+  assert.equal(migrated.wrote, false)
+  assert.equal(migrated.view, undefined)
+  assert.equal(migrated.format, undefined)
+
+  const refused = base()
+  noteVaultResult(refused, "migrate", {}, { content: "vault migration — refused" })
+  assert.equal(refused.view, "the notice")
+  assert.equal(refused.format, "legacy")
+
+  const dry = base()
+  noteVaultResult(dry, "migrate", { dry: true }, { content: "vault migration — dry-run" })
+  assert.equal(dry.wrote, false)
+  assert.equal(dry.view, "the notice")
+})
+
+test("the two nudge texts name their own moment and the same ask", () => {
+  assert.match(ARCHIVED_NUDGE_TEXT, /being archived/)
+  assert.doesNotMatch(ARCHIVED_NUDGE_TEXT, /\bidle\b/)
+  assert.match(IDLE_NUDGE_TEXT, /\bidle\b/)
+  assert.doesNotMatch(IDLE_NUDGE_TEXT, /archived/)
+  for (const text of [ARCHIVED_NUDGE_TEXT, IDLE_NUDGE_TEXT]) {
+    assert.match(text, /nothing was written to the vault/)
+    assert.match(text, /vault\.write/)
+  }
+})
+
+test("the removal list carries every tool in both spellings, derived from the specs", () => {
+  assert.ok(TOOL_SPECS.length >= 6)
+  for (const tool of TOOL_SPECS) {
+    assert.ok(VAULT_TOOL_IDS.has(`vault_${tool.name}`), `vault_${tool.name}`)
+    assert.ok(VAULT_TOOL_IDS.has(`vault.${tool.name}`), `vault.${tool.name}`)
+  }
+  assert.equal(VAULT_TOOL_IDS.size, TOOL_SPECS.length * 2)
+})
+
+/** A finite stream of the given events. */
+async function* streamOf(events: VaultEvent[]): AsyncIterable<VaultEvent> {
+  yield* events
+}
+
+/** A stream that delivers one event and then breaks, like a dropped
+ * transport. */
+async function* brokenStream(event: VaultEvent): AsyncIterable<VaultEvent> {
+  yield event
+  throw new Error("transport dropped")
+}
+
+test("the pump serves events across ended and broken streams, and stops only on abort", async () => {
+  const controller = new AbortController()
+  const handled: string[] = []
+  const logs: string[] = []
+  const waits: number[] = []
+  let subscriptions = 0
+  const streams: Array<() => AsyncIterable<VaultEvent>> = [
+    () => streamOf([{ type: "session.deleted", data: { sessionID: "ses_1" } }]),
+    () => streamOf([{ type: "session.archived", data: { sessionID: "ses_2" } }]),
+    () => brokenStream({ type: "session.archived", data: { sessionID: "ses_3" } }),
+  ]
+  const pump = pumpEvents({
+    subscribe: () => {
+      const next = streams[subscriptions++]
+      if (next === undefined) controller.abort() // the cap: enough streams seen
+      return next === undefined ? streamOf([]) : next()
+    },
+    handle: async (event) => {
+      handled.push(`${event.type}:${event.data.sessionID}`)
+    },
+    signal: controller.signal,
+    log: (message) => logs.push(message),
+    wait: async (ms) => {
+      waits.push(ms)
+    },
+  })
+  await pump
+  assert.deepEqual(handled, ["session.deleted:ses_1", "session.archived:ses_2", "session.archived:ses_3"])
+  assert.equal(logs.filter((line) => /stream ended/.test(line)).length, 2, logs.join(" | "))
+  assert.equal(logs.filter((line) => /stream failed \(transport dropped\)/.test(line)).length, 1, logs.join(" | "))
+  assert.deepEqual(waits, [RESUBSCRIBE_MS, RESUBSCRIBE_MS, RESUBSCRIBE_MS])
+  assert.ok(subscriptions >= 4)
+})
+
+test("a handler that throws is logged, and the stream goes on", async () => {
+  const controller = new AbortController()
+  const handled: string[] = []
+  const logs: string[] = []
+  const pump = pumpEvents({
+    subscribe: () =>
+      streamOf([
+        { type: "session.archived", data: { sessionID: "ses_1" } },
+        { type: "session.archived", data: { sessionID: "ses_2" } },
+      ]),
+    handle: async (event) => {
+      if (event.data.sessionID === "ses_1") throw new Error("no such session")
+      handled.push(event.data.sessionID)
+      controller.abort() // the second event done: the run is over
+    },
+    signal: controller.signal,
+    log: (message) => logs.push(message),
+    wait: async () => {},
+  })
+  await pump
+  assert.deepEqual(handled, ["ses_2"])
+  assert.equal(logs.filter((line) => /handler failed \(no such session\)/.test(line)).length, 1, logs.join(" | "))
+  assert.equal(logs.some((line) => /stream failed/.test(line)), false, logs.join(" | "))
+})
+
+test("an aborted pump never subscribes; an abort during delivery exits within the turn", async () => {
+  const controller = new AbortController()
+  controller.abort()
+  let subscriptions = 0
+  await pumpEvents({
+    subscribe: () => {
+      subscriptions++
+      return streamOf([])
+    },
+    handle: async () => {},
+    signal: controller.signal,
+    log: () => {},
+    wait: async () => {},
+  })
+  assert.equal(subscriptions, 0)
+
+  const live = new AbortController()
+  const waits: number[] = []
+  let deliveries = 0
+  await pumpEvents({
+    subscribe: () =>
+      streamOf([
+        { type: "session.archived", data: { sessionID: "ses_1" } },
+        { type: "session.deleted", data: { sessionID: "ses_1" } },
+      ]),
+    handle: async (event) => {
+      deliveries++
+      if (event.type === "session.archived") live.abort()
+    },
+    signal: live.signal,
+    log: () => {},
+    wait: async (ms) => {
+      waits.push(ms)
+    },
+  })
+  assert.equal(deliveries, 1) // the event after the abort never runs
+  assert.deepEqual(waits, []) // and no resubscribe was waited for
 })

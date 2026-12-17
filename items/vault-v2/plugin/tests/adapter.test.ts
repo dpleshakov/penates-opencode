@@ -170,7 +170,7 @@ test("only a landed write or a stamped dream silences the nudge, across all six 
   assert.equal(marksAsWrite("migrate", { dry: true }), false)
 })
 
-test("the tool specs are data: names, the one assert, schemas tied to the core lists", () => {
+test("the tool specs are data: names, three asserts, schemas tied to the core lists", () => {
   assert.deepEqual(
     TOOL_SPECS.map((tool) => tool.name),
     ["read", "search", "write", "review", "dream", "migrate"],

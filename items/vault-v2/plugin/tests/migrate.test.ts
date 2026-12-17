@@ -32,10 +32,14 @@ const migratePath = fileURLToPath(new URL("../migrate.ts", import.meta.url))
 
 /** A v1 vault: `_global` with two memory topics, one todo with frontmatter
  * and an empty docs; `penates` with a remote, a docs topic, a registration;
- * the registry, the dream log. Everything else the tests add is a flaw. */
+ * the registry, the dream log. Everything else the tests add is a flaw.
+ * The root sits inside a scratch parent: the migration builds and backs up
+ * beside the root, so the siblings land in the parent and the cleanup
+ * removes them all — no fixture directory stays behind in /tmp. */
 async function v1(t: TestContext): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), "vault-v1-"))
-  t.after(() => rm(root, { recursive: true, force: true }))
+  const parent = await mkdtemp(join(tmpdir(), "vault-v1-"))
+  t.after(() => rm(parent, { recursive: true, force: true }))
+  const root = join(parent, "vault")
   await mkdir(join(root, "_global", "memory"), { recursive: true })
   await mkdir(join(root, "_global", "todo"), { recursive: true })
   await mkdir(join(root, "_global", "docs"), { recursive: true })
@@ -684,10 +688,11 @@ test("a foreign directory at <root>.new is refused, not removed", async (t) => {
 })
 
 test("an absent root beside a backup refuses with the recovery named", async (t) => {
-  const root = await mkdtemp(join(tmpdir(), "vault-torn-"))
-  t.after(() => rm(root, { recursive: true, force: true }))
+  const parent = await mkdtemp(join(tmpdir(), "vault-torn-"))
+  t.after(() => rm(parent, { recursive: true, force: true }))
   // A swap that died between its two renames: the vault path holds nothing,
   // the backup sits beside it.
+  const root = join(parent, "vault")
   await mkdir(`${root}.prev-2026-12-16`, { recursive: true })
   const outcome = await vaultAt(root).migrate()
   assert.ok(outcome.kind === "refused")

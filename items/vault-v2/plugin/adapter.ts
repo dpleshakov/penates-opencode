@@ -5,7 +5,7 @@
  * assert), the tests run this on plain node.
  */
 
-import { KINDS, STATUSES, Vault, VaultError, renderMigration, renderReview, renderSearch, type MigrateOutcome, type SessionRow, type WriteInput } from "./core/index.ts"
+import { KINDS, STATUSES, Vault, VaultError, errorText, renderMigration, renderReview, renderSearch, type MigrateOutcome, type SessionRow, type WriteInput } from "./core/index.ts"
 
 /** The session as the API hands it over: an id, an optional parent, and the
  * location the conversation sits in. */
@@ -191,7 +191,8 @@ export interface ToolOutput {
   unfreeze?: boolean
 }
 
-/** `vault.migrate`: the v1 → current migration, the whole pass in one
+/** `vault.migrate`: the migration from format 0 — the v1 layout — to
+ * format 1, the whole pass in one
  * call, on the user's word. Refusals are outcomes, not throws — every
  * migration outcome renders as text; the one error the core can still
  * raise, a torn vault the rollback could not repair, renders as text too:
@@ -208,7 +209,7 @@ export async function migrateVault(input: unknown, _session: SessionFacts, vault
     outcome = await vault.migrate({ dry: dry === true })
   } catch (error) {
     return {
-      content: ["vault migration — failed", error instanceof Error ? error.message : String(error)].join("\n"),
+      content: ["vault migration — failed", errorText(error)].join("\n"),
     }
   }
   const lines = renderMigration(outcome)

@@ -2,8 +2,7 @@
  * The vault: the agent's own memory, one directory per pocket, one file per
  * topic. This is the whole mechanics — pockets, headers, entries, views,
  * search, the pocket hint, the dream log, the review, the format stamp and
- * the migration — and imports nothing from the plugin SDK; the adapter in
- * the plugin's entry file does.
+ * the migration — and imports nothing from the plugin SDK; the adapter does.
  */
 
 import { homedir } from "node:os"
@@ -43,7 +42,7 @@ import {
 } from "./format.ts"
 import { detectWsl, folderRoot, gitRemote, gitRoot } from "./git.ts"
 import { listPocketsAt, readTopicsAt } from "./listing.ts"
-import { runMigration, type MigrateOutcome } from "./migrate.ts"
+import { errorText, runMigration, type MigrateOutcome } from "./migrate.ts"
 import {
   POCKET_META_FILE,
   hintForRoot,
@@ -171,10 +170,6 @@ export interface StartViewOptions extends ViewOptions {
 
 function show(value: unknown): string {
   return JSON.stringify(value) ?? String(value)
-}
-
-function message(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }
 
 /** `undefined` keeps a file's value, `null` clears it, a string sets it. */
@@ -318,7 +313,7 @@ export class Vault {
         source: input.source?.trim() || undefined,
       }
       const line = serializeStamp(stamp)
-      // A root the first dream raises is stamped as it comes into being, so
+      // A root the first dream creates is stamped as it comes into being, so
       // it never sits populated and unstamped — that reads as unknown.
       if (fresh) await writeFormatStamp(this.root)
       await exclusive(path, () =>
@@ -367,10 +362,11 @@ export class Vault {
   }
 
   /**
-   * The v1 → v2 migration, on the user's word only. The whole pass —
+   * The migration from format 0 — the v1 layout — to format 1, on the
+   * user's word only. The whole pass —
    * state, build, verify, swap — sits under the root's lock, and the
    * format state is re-read under it, so a root that already moved cannot
-   * be migrated twice. Neither the root nor its ancestors are raised: a
+   * be migrated twice. Neither the root nor its ancestors are created: a
    * missing one is the run's refusal, not a directory the lock leaves
    * behind. The result is structural; the caller renders it.
    */
@@ -387,7 +383,7 @@ export class Vault {
         message: `${parent} is not an existing directory; the migration builds nothing, not even the vault's ancestors — create the parent or point the root at an existing directory`,
       }
     }
-    return this.underRootLock(() => runMigration(this.root, { dry: input.dry ?? false, day: this.today() }), { raise: false })
+    return this.underRootLock(() => runMigration(this.root, { dry: input.dry ?? false, day: this.today() }), { ensureRoot: false })
   }
 
   /**
@@ -409,13 +405,13 @@ export class Vault {
 
   /** The root's own queue and, inside it, the lock file beside the root:
    * the shared outer lock of `write`, `dream` and `migrate`. Lock order is
-   * always root → file. The root is raised only while it reads fresh — on
-   * a torn path even a refusal must leave nothing behind — and `migrate`
-   * declines the raise altogether: it refuses a missing root itself, and
-   * a dry run builds nothing, ancestors included. */
-  private underRootLock<T>(task: () => Promise<T>, options: { raise?: boolean } = {}): Promise<T> {
+   * always root → file. The root is ensured — created — only while it reads
+   * fresh: on a torn path even a refusal must leave nothing behind, and
+   * `migrate` passes `ensureRoot: false` — it refuses a missing root
+   * itself, and a dry run builds nothing, ancestors included. */
+  private underRootLock<T>(task: () => Promise<T>, options: { ensureRoot?: boolean } = {}): Promise<T> {
     return exclusive(this.root, async () => {
-      if (options.raise !== false && (await readFormatState(this.root)).state === "fresh") {
+      if (options.ensureRoot !== false && (await readFormatState(this.root)).state === "fresh") {
         await ensureDirectory(this.root)
       }
       return withLock(this.root, task, this.lock)
@@ -490,7 +486,7 @@ export class Vault {
         const remote = await gitRemote(input.directory, { home: homedir(), wsl: this.wsl })
         await this.recordRoot(pocketDir, root, today, remote)
       } catch (error) {
-        warnings.push({ kind: "metadata", message: `the pocket's root record was not updated: ${message(error)}` })
+        warnings.push({ kind: "metadata", message: `the pocket's root record was not updated: ${errorText(error)}` })
       }
     }
     return { pocket: input.pocket, topic: input.topic, path, created, pocketCreated, date: entry.date, warnings }

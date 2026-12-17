@@ -42,7 +42,7 @@ export type FormatState =
   /** Populated, no stamp, no v1 signs — or a stamp that will not read. */
   | "unknown"
   /** The last migration swap died between its two renames: the vault path
-   * is missing or empty, and a `<root>.prev-*` backup sits beside it. */
+   * is missing or empty, and a `<root>.prev-<day>` backup sits beside it. */
   | "torn"
 
 /** What a root reads out as: the state, the number the vault carries, and —
@@ -68,7 +68,9 @@ export function parseFormatStamp(text: string): number | null {
   return typeof format === "number" && Number.isInteger(format) ? format : null
 }
 
-/** The stamp as it lands on disk: one line, editable by hand. */
+/** The stamp as it lands on disk: one line of JSON, plain enough for a
+ * hand to write back — the user's repair of an `unknown` root. Editing an
+ * existing stamp is another matter: the `newer` advice forbids it. */
 export function serializeFormatStamp(format: number = VAULT_FORMAT): string {
   return `{ "format": ${format} }\n`
 }

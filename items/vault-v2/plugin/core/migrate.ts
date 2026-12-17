@@ -1,5 +1,5 @@
 /**
- * The v1 → v2 migration as a mechanism: a v1 vault — the skill-and-script
+ * The format 0 → 1 migration as a mechanism: a v1 vault — the skill-and-script
  * layout with an `INDEX.md` and `memory`/`todo`/`docs` subdirectories per
  * pocket, a registry at the root — is scanned into a plan, built beside the
  * vault into `<root>.new`, verified against the plan, and swapped in under
@@ -63,8 +63,9 @@ export class MigrationTorn extends Error {
   }
 }
 
-/** An error's text, whatever the throw was. */
-function errorText(error: unknown): string {
+/** An error's text, whatever the throw was. The one fold in the core:
+ * everything that turns a caught error into a line uses it. */
+export function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 

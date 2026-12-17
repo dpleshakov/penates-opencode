@@ -94,13 +94,14 @@ never the same text in both places.
 ## A locked format
 
 The start view may arrive as a format notice instead of pockets: the vault's
-layout is not the one this plugin reads and writes, and every vault tool
-refuses with the same notice until it is. Tell the user what the notice says
-and start nothing — the migration runs through `vault.migrate`, on the
-user's word only, like a dream. While the format is locked nothing a session
-writes reaches memory. Once the user's migration succeeds the tools work at
-once — the data moved, the tools did not — and the next model call gets a
-rebuilt start view: the real pockets instead of the notice.
+layout is not the one this plugin reads and writes, and every vault tool but
+`vault.migrate` refuses with the same notice until it is. Tell the user what
+the notice says and start nothing — the migration runs through
+`vault.migrate`, on the user's word only, like a dream. While the format is
+locked nothing a session writes reaches memory. Once the user's migration
+succeeds the tools work at once — the data moved, the tools did not — and
+the next model call gets a rebuilt start view: the real pockets instead of
+the notice.
 
 ## Review
 

@@ -1,8 +1,8 @@
 /**
  * The migration's command line: a wrapper over the core, nothing more.
  *
- *   node plugin/migrate.ts [--dry-run] [--root <dir>]   report, or migrate in place
- *   node plugin/migrate.ts --verify <old> <new>         old INDEX lines vs the new vault
+ *   node <path to migrate.ts> [--dry-run] [--root <dir>]   report, or migrate in place
+ *   node <path to migrate.ts> --verify <old> <new>         old INDEX lines vs the new vault
  *
  * The root defaults to the plugin's own default — `$VAULT_DIR`, else under
  * the opencode config. Without `--dry-run` the vault is replaced in place:
@@ -18,11 +18,11 @@ import { stat } from "node:fs/promises"
 import { resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 
-import { Vault, defaultVaultRoot, hashTree, renderMigration, verifyMigration } from "./core/index.ts"
+import { Vault, defaultVaultRoot, errorText, hashTree, renderMigration, verifyMigration } from "./core/index.ts"
 
 const USAGE = [
-  "usage: node plugin/migrate.ts [--dry-run] [--root <dir>]",
-  "       node plugin/migrate.ts --verify <old> <new>",
+  "usage: node <path to migrate.ts> [--dry-run] [--root <dir>]",
+  "       node <path to migrate.ts> --verify <old> <new>",
 ].join("\n")
 
 async function runVerify(oldRoot: string, newRoot: string): Promise<number> {
@@ -95,7 +95,7 @@ async function main(): Promise<number> {
 const invoked = process.argv[1] !== undefined && import.meta.url === pathToFileURL(resolve(process.argv[1])).href
 if (invoked) {
   process.exitCode = await main().catch((error: unknown) => {
-    console.error(`migrate: ${error instanceof Error ? error.message : String(error)}`)
+    console.error(`migrate: ${errorText(error)}`)
     return 1
   })
 }

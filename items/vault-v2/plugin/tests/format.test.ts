@@ -32,7 +32,7 @@ async function v1(t: TestContext): Promise<{ root: string; vault: Vault }> {
   return { root, vault: new Vault({ root, wsl: false }) }
 }
 
-test("the stamp serializes to one hand-editable line and parses back", () => {
+test("the stamp serializes to one plain JSON line and parses back strictly", () => {
   assert.equal(serializeFormatStamp(), `{ "format": ${VAULT_FORMAT} }\n`)
   assert.equal(parseFormatStamp(serializeFormatStamp()), VAULT_FORMAT)
   assert.equal(parseFormatStamp(serializeFormatStamp(7)), 7)
@@ -192,7 +192,7 @@ test("on fresh and current the start view is the ordinary view", async (t) => {
   assert.doesNotMatch(view, /vault format/)
 })
 
-test("every tool's path refuses a blocked format; the raw reads stay open", async (t) => {
+test("every tool's path but the migration refuses a blocked format; the raw reads stay open", async (t) => {
   const { root, vault } = await v1(t)
   const pattern = /locked until its format is current/
   await refusal(vault.pocketView("global"), "vault-format", pattern)
