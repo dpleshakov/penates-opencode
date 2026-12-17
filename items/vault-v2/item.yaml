@@ -1,6 +1,6 @@
 id: vault-v2
 version: 0.1.0
-description: Cross-session agent memory for opencode v2 — stored outside every repository, read and written through plugin tools; start view, archive nudge, dreaming
+description: Cross-session agent memory for opencode v2 — stored outside every repository, read and written through plugin tools; start view, archive nudge, dreaming, and a migration from the script-era layout
 tags: [skill, plugin, opencode-v2]
 vars: []
 contributes:
@@ -20,5 +20,7 @@ contributes:
     to: plugins/vault/hooks.ts
   - file: plugin/plan.ts
     to: plugins/vault/plan.ts
+  - file: plugin/migrate.ts
+    to: plugins/vault/migrate.ts
   - json: permissions.json
     to: opencode.json

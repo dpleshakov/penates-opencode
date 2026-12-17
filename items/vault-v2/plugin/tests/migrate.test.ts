@@ -27,7 +27,7 @@ import { formatDate } from "../core/text.ts"
 import { day } from "./helpers.ts"
 
 const run = promisify(execFile)
-const migratePath = fileURLToPath(new URL("../../migrate.ts", import.meta.url))
+const migratePath = fileURLToPath(new URL("../migrate.ts", import.meta.url))
 
 /** A v1 vault: `_global` with two memory topics, one todo with frontmatter
  * and an empty docs; `penates` with a remote, a docs topic, a registration;

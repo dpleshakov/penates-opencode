@@ -1,6 +1,6 @@
 # vault
 
-The agent's own cross-session memory for OpenCode: pockets of plain Markdown topic files stored outside every repository, read and written through plugin tools. The start view arrives in every top-level session by itself; a session that did meaningful work and closed without writing gets one nudge. This item is the opencode-v2 variant; the `vault` item is the opencode-v1 variant of the same capability. The agent protocol lives in `SKILL.md`; the five tools — `vault.read`, `vault.search`, `vault.write`, `vault.review`, `vault.dream` — run inside opencode sessions, and there is no standalone command line.
+The agent's own cross-session memory for OpenCode: pockets of plain Markdown topic files stored outside every repository, read and written through plugin tools. The start view arrives in every top-level session by itself; a session that did meaningful work and closed without writing gets one nudge. This item is the opencode-v2 variant; the `vault` item is the opencode-v1 variant of the same capability. The agent protocol lives in `SKILL.md`; the six tools — `vault.read`, `vault.search`, `vault.write`, `vault.review`, `vault.dream`, `vault.migrate` — run inside opencode sessions, and the migration also has a command line of its own.
 
 ## Installed files
 
@@ -9,7 +9,7 @@ The agent's own cross-session memory for OpenCode: pockets of plain Markdown top
 - `README.md` → `skills/vault/README.md` — this file
 - `dreaming.md` → `commands/dreaming.md` — the `/dreaming` command brief
 - `plugin/core` → `plugins/vault/core` — the core: pockets, headers, views,
-  search, review, dream
+  search, review, dream, the format stamp, the migration
 - `plugin/index.ts` → `plugins/vault/index.ts` — the plugin entry: wires the
   adapter, the hooks and the plugin SDK
 - `plugin/adapter.ts` → `plugins/vault/adapter.ts` — the tool definitions and
@@ -17,10 +17,12 @@ The agent's own cross-session memory for OpenCode: pockets of plain Markdown top
 - `plugin/hooks.ts` → `plugins/vault/hooks.ts` — the start view, the subagent
   tool carve-out, the archive nudge
 - `plugin/plan.ts` → `plugins/vault/plan.ts` — the plan-mode carve-out
+- `plugin/migrate.ts` → `plugins/vault/migrate.ts` — the migration's command
+  line: a wrapper over the core, runs on plain node
 - `permissions.json` → `opencode.json` — the `memory → allow` element in the
   `permissions` array
 
-The plugin directory is discovered automatically; `@opencode/plugin` resolves from the host and no `node_modules` is needed. `migrate.ts` and the test suite are not installed — run them from the item's directory in the kit checkout.
+The plugin directory is discovered automatically; `@opencode/plugin` resolves from the host and no `node_modules` is needed. The test suite is not installed — run it from the item's directory in the kit checkout.
 
 ## Permissions
 
@@ -60,17 +62,31 @@ meaningful work.
 
 ## Storage
 
-The vault lives at `~/.config/opencode/vault`, one directory per pocket, and is machine-local by design: not committed, not synced. There is no `INDEX.md` and no registry — the views are computed, pockets are directories, topics are files. `$VAULT_DIR` moves the root: point a whole opencode instance at another vault this way, for instance at a copy when trying the plugin out.
+The vault lives at `~/.config/opencode/vault`, one directory per pocket, and is machine-local by design: not committed, not synced. There is no `INDEX.md` and no registry — the views are computed, pockets are directories, topics are files. A `_vault.json` stamp at the root carries the layout counter — the format the plugin reads and writes. `$VAULT_DIR` moves the root: point a whole opencode instance at another vault this way, for instance at a copy when trying the plugin out.
+
+## Vault format
+
+The stamp decides what the vault will take. Only a `fresh` or a `current` vault writes; in every other state the start view shows a format notice instead of pockets, every tool refuses with the same notice, and the notice's standing instruction is: tell the user. The states, in the plugin's own words:
+
+- `fresh` — no vault yet, or an empty root: writable, and the first write stamps it.
+- `current` — the stamp names the format this plugin writes: everything open.
+- `legacy` — a v1 layout — `_paths.json` at the root, or `INDEX.md` in a pocket — with no stamp: format 0, closed until migrated.
+- `older` — the stamp is behind this plugin's format: closed until migrated.
+- `newer` — the stamp is ahead of it: closed until the item is updated; never edit the stamp by hand.
+- `unknown` — a populated root with no stamp and no v1 signs, or a stamp that will not read: closed; either a stamp belongs at the root or the root has to be emptied, and the user decides which.
+- `torn` — the vault path holds nothing while a `<root>.prev-<day>` backup sits beside it: the last migration died between its two renames; closed until the backup is renamed back by hand.
 
 ## Migrating a script-era vault
 
-`migrate.ts` in this item converts a v1 vault — per-pocket `INDEX.md` and `memory`/`todo`/`docs`, a registry at the root — into the flat layout the plugin reads. Both this script and the test suite run on plain node — a runtime that strips TypeScript types by default: Node 23.6 or newer, or Bun. Run from this item's directory:
+`vault.migrate` converts a v1 vault — per-pocket `INDEX.md` and `memory`/`todo`/`docs`, a registry at the root — into the flat layout the plugin reads, and the same pass is available as a command line for runs outside a session; both drive one core. The migration runs on the user's word, like a dream. The command line ships with the plugin, and it and the test suite run on plain node — a runtime that strips TypeScript types by default: Node 23.6 or newer, or Bun. Run the command line from this item's directory:
 
-    node migrate.ts <source> --dry-run         # report only, nothing written
-    node migrate.ts <source> <destination>     # write into a fresh directory
-    node migrate.ts --verify <source> <dest>   # old INDEX lines vs new views
+    node plugin/migrate.ts --dry-run              # report only, nothing written
+    node plugin/migrate.ts                        # migrate in place, a backup kept beside
+    node plugin/migrate.ts --verify <old> <new>   # old INDEX lines vs the new vault
 
-The source is only ever read — every run hashes it before and after to prove it. The write goes to a directory that does not exist yet or is empty, and the run stops with a report and writes nothing when the v1 vault does not match its own INDEX. Pockets keep their names; `_global` becomes `global`. Moving the migrated copy into place is done by hand.
+Without `--root <dir>` the root is `$VAULT_DIR`, else under the opencode config. The migration takes the root lock for the whole pass and reads the source only — every run hashes it before and after to prove that. It stops with a report and nothing written when the v1 vault does not match its own INDEX; a clean scan is built beside the vault into `<root>.new`, verified line by line and byte for byte against the old INDEX, then swapped in: the old layout steps aside as `<root>.prev-<day>`, and the report names it — deleting a backup is the hand's job. Pockets keep their names; `_global` becomes `global`.
+
+Two refusals are cleared by hand. The backup's name for today is taken — an earlier run today left its `<root>.prev-<day>`: delete or move it, then run again. A full `<root>.new` carries no build marker — a run killed between the verify and the swap: remove it by hand if it is yours, since the run removes only its own half-built trees.
 
 ## Nudges
 

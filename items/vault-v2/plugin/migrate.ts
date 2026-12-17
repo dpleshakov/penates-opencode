@@ -18,7 +18,7 @@ import { stat } from "node:fs/promises"
 import { resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 
-import { Vault, defaultVaultRoot, hashTree, renderMigration, verifyMigration } from "./plugin/core/index.ts"
+import { Vault, defaultVaultRoot, hashTree, renderMigration, verifyMigration } from "./core/index.ts"
 
 const USAGE = [
   "usage: node migrate.ts [--dry-run] [--root <dir>]",
