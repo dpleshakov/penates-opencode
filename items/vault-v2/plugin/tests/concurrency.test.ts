@@ -1,13 +1,16 @@
 import assert from "node:assert/strict"
-import { readdir, readFile, rm, stat, utimes, writeFile } from "node:fs/promises"
+import { mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
 
 import { Vault, type WriteInput } from "../core/index.ts"
-import { LockTimeout } from "../core/fs.ts"
+import { LockTimeout, withLock } from "../core/fs.ts"
 import { day, fixture } from "./helpers.ts"
 
 const first: WriteInput = { pocket: "p", topic: "t", kind: "memory", text: "first", create: true }
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
 test("parallel writes to one topic all land, and no temporary file stays behind", async (t) => {
   const { root, vault } = await fixture(t)
@@ -91,4 +94,52 @@ test("a lock left by a dead holder is broken and taken", async (t) => {
   await vault.write({ ...first, text: "second" })
   assert.equal((await vault.listTopics("p"))[0].entries.length, 2)
   await assert.rejects(stat(`${path}.lock`), { code: "ENOENT" })
+})
+
+test("a holder longer than the stale window keeps its lock against a waiter", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "vault-lock-"))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const path = join(dir, "target")
+  const options = { timeoutMs: 1_000, retryMs: 10, staleMs: 450 }
+  let release: () => void = () => {}
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  t.after(() => release()) // a failed assert must not leave a beating holder
+  const holder = withLock(path, () => gate, options)
+  await sleep(50) // the holder is in; the heartbeat refreshes from now on
+  // A waiter with the same parameters sees a lock that never grows stale —
+  // the holder's heartbeat keeps it fresh — and refuses at its own deadline
+  // instead of breaking in.
+  const started = Date.now()
+  await assert.rejects(withLock(path, async () => {}, options), LockTimeout)
+  assert.ok(Date.now() - started >= 900, "the waiter gave up before its deadline")
+  release()
+  await holder
+  await assert.rejects(stat(`${path}.lock`), { code: "ENOENT" })
+})
+
+test("a broken holder's heartbeat never refreshes its successor's lock", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "vault-lock-"))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const path = join(dir, "target")
+  const options = { timeoutMs: 5_000, retryMs: 10, staleMs: 300 }
+  let release: () => void = () => {}
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  t.after(() => release())
+  const holder = withLock(path, () => gate, options)
+  await sleep(50)
+  // The holder's lock is broken; a foreign token takes the name with an
+  // aged stamp of its own.
+  await rm(`${path}.lock`, { force: true })
+  await writeFile(`${path}.lock`, "99999 foreign")
+  const age = new Date(Date.now() - 60_000)
+  await utimes(`${path}.lock`, age, age)
+  await sleep(500) // several beats pass; the broken holder keeps beating
+  const drift = Date.now() - (await stat(`${path}.lock`)).mtimeMs
+  assert.ok(drift > 30_000, `the foreign lock was refreshed by the broken holder's heartbeat (drift ${drift}ms)`)
+  release()
+  await holder
 })

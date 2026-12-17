@@ -6,12 +6,11 @@
  * the plugin's entry file does.
  */
 
-import { readdir } from "node:fs/promises"
 import { homedir } from "node:os"
-import { join, resolve } from "node:path"
+import { dirname, join, resolve } from "node:path"
 
-import { analyzeTopic, appendEntry, toEntry, type Entry, type TopicInfo } from "./document.ts"
-import { ensureDirectory, exclusive, isDirectory, isMissing, readText, withLock, writeFileAtomic, type LockOptions } from "./fs.ts"
+import { appendEntry, toEntry, type Entry, type TopicInfo } from "./document.ts"
+import { ensureDirectory, exclusive, isDirectory, readText, withLock, writeFileAtomic, type LockOptions } from "./fs.ts"
 import {
   createHeader,
   getHeader,
@@ -43,6 +42,7 @@ import {
   type FormatState,
 } from "./format.ts"
 import { detectWsl, folderRoot, gitRemote, gitRoot } from "./git.ts"
+import { listPocketsAt, readTopicsAt } from "./listing.ts"
 import { runMigration, type MigrateOutcome } from "./migrate.ts"
 import {
   POCKET_META_FILE,
@@ -199,17 +199,7 @@ export class Vault {
 
   /** Every pocket at the root, by name. */
   async listPockets(): Promise<string[]> {
-    let entries
-    try {
-      entries = await readdir(this.root, { withFileTypes: true })
-    } catch (error) {
-      if (isMissing(error)) return []
-      throw error
-    }
-    return entries
-      .filter((entry) => entry.isDirectory() && nameProblem(entry.name) === null)
-      .map((entry) => entry.name)
-      .sort()
+    return listPocketsAt(this.root)
   }
 
   /** The vault's format state, read raw — deciding on it is the caller's
@@ -376,10 +366,12 @@ export class Vault {
    * The v1 → v2 migration, on the user's word only. The whole pass —
    * state, build, verify, swap — sits under the root's lock, and the
    * format state is re-read under it, so a root that already moved cannot
-   * be migrated twice. The result is structural; the caller renders it.
+   * be migrated twice. The root itself is not raised: a missing one is the
+   * run's refusal, not a directory the lock leaves behind. The result is
+   * structural; the caller renders it.
    */
   async migrate(input: { dry?: boolean } = {}): Promise<MigrateOutcome> {
-    return this.underRootLock(() => runMigration(this.root, { dry: input.dry ?? false, day: this.today() }))
+    return this.underRootLock(() => runMigration(this.root, { dry: input.dry ?? false, day: this.today() }), { raise: false })
   }
 
   /**
@@ -402,10 +394,11 @@ export class Vault {
   /** The root's own queue and, inside it, the lock file beside the root:
    * the shared outer lock of `write`, `dream` and `migrate`. Lock order is
    * always root → file. The root is raised before the lock — the lock file
-   * sits in its parent. */
-  private underRootLock<T>(task: () => Promise<T>): Promise<T> {
+   * sits in its parent — unless the caller declines: `migrate` refuses a
+   * missing root instead of leaving an empty directory behind. */
+  private underRootLock<T>(task: () => Promise<T>, options: { raise?: boolean } = {}): Promise<T> {
     return exclusive(this.root, async () => {
-      await ensureDirectory(this.root)
+      await ensureDirectory(options.raise === false ? dirname(this.root) : this.root)
       return withLock(this.root, task, this.lock)
     })
   }
@@ -527,22 +520,7 @@ export class Vault {
   }
 
   private async readTopics(pocket: string): Promise<TopicInfo[]> {
-    const entries = await readdir(this.pocketDir(pocket), { withFileTypes: true })
-    // Every markdown file is a topic, whatever a hand named it: a file the
-    // tool would refuse to create is still visible in the views and the
-    // search; only writing to it is refused.
-    const names = entries
-      .filter((entry) => entry.isFile() && entry.name.length > 3 && entry.name.endsWith(".md"))
-      .map((entry) => entry.name.slice(0, -3))
-      .sort()
-    const topics = await Promise.all(
-      names.map(async (name) => {
-        const path = this.topicPath(pocket, name)
-        const text = await readText(path)
-        return text === null ? null : analyzeTopic(pocket, name, path, text)
-      }),
-    )
-    return topics.filter((topic): topic is TopicInfo => topic !== null)
+    return readTopicsAt(this.root, pocket)
   }
 
   private inspect(entry: Entry, summary: string | null | undefined): WriteWarning[] {

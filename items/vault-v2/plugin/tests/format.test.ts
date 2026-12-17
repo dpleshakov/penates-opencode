@@ -41,7 +41,7 @@ test("the stamp serializes to one hand-editable line and parses back", () => {
   }
 })
 
-test("six states: a readable stamp decides first, empty is fresh only without one, unreadable is unknown", () => {
+test("seven states: a readable stamp decides first, empty is fresh only without one, unreadable is unknown", () => {
   assert.deepEqual(classifyFormat(null, false, false), { state: "fresh", format: null })
   assert.deepEqual(classifyFormat(null, true, false), { state: "fresh", format: null })
   assert.deepEqual(classifyFormat(serializeFormatStamp(), true, false), { state: "current", format: VAULT_FORMAT })
@@ -54,6 +54,14 @@ test("six states: a readable stamp decides first, empty is fresh only without on
   assert.deepEqual(classifyFormat(serializeFormatStamp(2), true, true), { state: "newer", format: 2 })
   assert.deepEqual(classifyFormat("garbage", true, true), { state: "unknown", format: null })
   assert.deepEqual(classifyFormat('{"format": "1"}', false, true), { state: "unknown", format: null })
+  // Torn beats fresh, and only there: an empty root beside a backup.
+  assert.deepEqual(classifyFormat(null, false, false, "/vault.prev-2026-12-17"), {
+    state: "torn",
+    format: null,
+    backup: "/vault.prev-2026-12-17",
+  })
+  assert.deepEqual(classifyFormat(serializeFormatStamp(2), false, false, "/vault.prev-2026-12-17"), { state: "newer", format: 2 })
+  assert.deepEqual(classifyFormat(null, true, true, "/vault.prev-2026-12-17"), { state: "legacy", format: 0 })
 })
 
 test("a root reads into its state: missing and empty are fresh, the v1 signs are legacy", async (t) => {
@@ -70,6 +78,34 @@ test("a root reads into its state: missing and empty are fresh, the v1 signs are
   await mkdir(join(indexed, "global"))
   await writeFile(join(indexed, "global", "INDEX.md"), "# INDEX\n")
   assert.deepEqual(await readFormatState(indexed), { state: "legacy", format: 0 })
+})
+
+test("an empty or missing root beside a migration backup reads as torn, with the backup named", async (t) => {
+  const parent = await bare(t)
+  const empty = join(parent, "vault")
+  const backup = join(parent, "vault.prev-2026-12-17")
+  await mkdir(backup, { recursive: true })
+  assert.deepEqual(await readFormatState(empty), { state: "torn", format: null, backup })
+
+  // A missing root is torn the same way, when its own backup sits beside it.
+  assert.deepEqual(await readFormatState(join(parent, "gone")), { state: "fresh", format: null })
+  const goneBackup = join(parent, "gone.prev-2026-12-17")
+  await mkdir(goneBackup, { recursive: true })
+  assert.deepEqual(await readFormatState(join(parent, "gone")), { state: "torn", format: null, backup: goneBackup })
+
+  // Only a backup the swap itself names trips the gate: a hand's directory
+  // with the prefix but no day beside it leaves the root fresh.
+  await mkdir(join(parent, "hand.prev-notes"), { recursive: true })
+  assert.deepEqual(await readFormatState(join(parent, "hand")), { state: "fresh", format: null })
+  assert.deepEqual(await readFormatState(join(parent, "gone")), { state: "torn", format: null, backup: goneBackup })
+
+  // A populated root is never torn, whatever sits beside it: a kept backup
+  // after a completed migration reads as the vault it is.
+  const live = join(parent, "other")
+  await mkdir(join(live, "global"), { recursive: true })
+  await writeFile(join(live, "global", "t.md"), "---\nscope: global\ntopic: t\nkind: memory\n---\n\n- 2026-12-14 landed\n")
+  await stampRoot(live)
+  assert.deepEqual(await readFormatState(live), { state: "current", format: VAULT_FORMAT })
 })
 
 test("a root reads into its state: stamped, off-by-one, unknown, and unreadable", async (t) => {
@@ -131,6 +167,15 @@ test("on a blocked state the start view is the notice, not the pockets", async (
   const unknown = await new Vault({ root: debris, wsl: false }).startView()
   assert.match(unknown, /^## vault format: the vault root holds files, carries no readable format stamp, and shows no v1 layout either$/m)
   assert.match(unknown, /either a _vault\.json stamp belongs at the root, or the root has to be emptied — the user decides/)
+
+  const parent = await bare(t)
+  const tornRoot = join(parent, "vault")
+  const tornBackup = join(parent, "vault.prev-2026-12-17")
+  await mkdir(tornBackup, { recursive: true })
+  const torn = await new Vault({ root: tornRoot, wsl: false }).startView()
+  assert.match(torn, /^## vault format: the vault path holds nothing while a migration backup sits at .* — a swap died between its two renames$/m)
+  assert.match(torn, /rename the backup back to the vault path by hand/)
+  assert.doesNotMatch(torn, /^pockets:/m)
 })
 
 test("on fresh and current the start view is the ordinary view", async (t) => {
@@ -174,6 +219,12 @@ test("every tool's path refuses a blocked format; the raw reads stay open", asyn
   const lagging = await bare(t)
   await writeFile(join(lagging, FORMAT_FILE), serializeFormatStamp(0))
   await refusal(new Vault({ root: lagging, wsl: false }).review(), "vault-format", /carries format 0, older/)
+  // Torn is the gate's state too: a write into the empty path is refused,
+  // the recovery named — the memory sits in the backup, not here.
+  const parent = await bare(t)
+  const tornRoot = join(parent, "vault")
+  await mkdir(join(parent, "vault.prev-2026-12-17"), { recursive: true })
+  await refusal(new Vault({ root: tornRoot, wsl: false }).write({ pocket: "p", topic: "t", kind: "memory", text: "x", create: true }), "vault-format", /died between its two renames/)
 })
 
 test("the first write stamps the root; refusals before it leave it fresh", async (t) => {

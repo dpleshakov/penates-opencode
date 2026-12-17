@@ -558,7 +558,7 @@ test("migrate refuses every state that is not a v1 layout, and writes nothing", 
   }
 })
 
-test("a build left behind by a crashed run is removed before the run starts", async (t) => {
+test("a dry run names a half-built tree and leaves it; a real run clears it", async (t) => {
   const root = await v1(t)
   const build = `${root}.new`
   await mkdir(join(build, "global"), { recursive: true })
@@ -566,12 +566,20 @@ test("a build left behind by a crashed run is removed before the run starts", as
   // The crashed build carries the marker the build writes first.
   await writeFile(join(build, "_migrate-build.json"), '{"migration-build": "2026-12-16"}\n')
   const before = await hashTree(root)
-  const outcome = await vaultAt(root).migrate({ dry: true })
-  assert.ok(outcome.kind === "dry")
-  assert.equal(await readdir(build).then(() => "present", () => "absent"), "absent")
+  const dry = await vaultAt(root).migrate({ dry: true })
+  assert.ok(dry.kind === "dry")
+  assert.match(dry.note, /a half-built tree sits at/)
+  assert.match(renderMigration(dry).join("\n"), /a half-built tree sits at/)
+  // The dry run removed nothing: the build stands, the backup was not made.
+  assert.deepEqual((await readdir(build)).sort(), ["_migrate-build.json", "global"])
   assert.equal(await readdir(`${root}.prev-2026-12-16`).then(() => "present", () => "absent"), "absent")
-  const after = await hashTree(root)
-  assert.equal(before.digest, after.digest)
+  assert.equal(before.digest, (await hashTree(root)).digest)
+
+  const outcome = await vaultAt(root).migrate()
+  assert.ok(outcome.kind === "migrated", `expected migrated, got: ${renderMigration(outcome).join(" | ")}`)
+  assert.equal(await readdir(build).then(() => "present", () => "absent"), "absent")
+  // The real run swapped: the old layout waits in the backup.
+  assert.deepEqual((await readdir(`${root}.prev-2026-12-16`)).sort(), V1_LAYOUT)
 })
 
 test("a foreign directory at <root>.new is refused, not removed", async (t) => {
@@ -579,11 +587,9 @@ test("a foreign directory at <root>.new is refused, not removed", async (t) => {
   const build = `${root}.new`
   await mkdir(join(build, "mine"), { recursive: true })
   await writeFile(join(build, "mine", "keep.txt"), "keep me")
-  await assert.rejects(vaultAt(root).migrate({ dry: true }), (error: unknown) => {
-    assert.ok(error instanceof MigrationRefusal, `expected a MigrationRefusal, got ${String(error)}`)
-    assert.match(error.message, /carries no migration build marker/)
-    return true
-  })
+  const outcome = await vaultAt(root).migrate({ dry: true })
+  assert.ok(outcome.kind === "refused")
+  assert.match(outcome.message, /carries no migration build marker/)
   // The foreign tree survives; the vault is untouched.
   assert.equal(await readFile(join(build, "mine", "keep.txt"), "utf8"), "keep me")
   assert.deepEqual((await readdir(root)).sort(), V1_LAYOUT)
@@ -597,19 +603,28 @@ test("an absent root beside a backup refuses with the recovery named", async (t)
   await mkdir(`${root}.prev-2026-12-16`, { recursive: true })
   const outcome = await vaultAt(root).migrate()
   assert.ok(outcome.kind === "refused")
-  assert.equal(outcome.state, "fresh")
+  assert.equal(outcome.state, "torn")
   assert.match(outcome.message, /died between its two renames/)
-  assert.match(outcome.message, /rename the backup back by hand/)
+  assert.match(outcome.message, /rename the backup back to the vault path by hand/)
 })
 
-test("a backup left by an earlier run today refuses instead of colliding", async (t) => {
+test("a missing root refuses without being created", async (t) => {
+  const parent = await mkdtemp(join(tmpdir(), "vault-migrate-"))
+  t.after(() => rm(parent, { recursive: true, force: true }))
+  const missing = join(parent, "nowhere")
+  const outcome = await vaultAt(missing).migrate()
+  assert.ok(outcome.kind === "refused")
+  assert.equal(outcome.state, "fresh")
+  assert.match(outcome.message, /nothing to migrate/)
+  assert.equal(await stat(missing).then(() => "present", () => "absent"), "absent")
+})
+
+test("a backup left by an earlier run today refuses as an outcome", async (t) => {
   const root = await v1(t)
   await mkdir(`${root}.prev-2026-12-16`)
-  await assert.rejects(vaultAt(root).migrate(), (error: unknown) => {
-    assert.ok(error instanceof MigrationRefusal, `expected a MigrationRefusal, got ${String(error)}`)
-    assert.match(error.message, /an earlier run today left its backup/)
-    return true
-  })
+  const outcome = await vaultAt(root).migrate()
+  assert.ok(outcome.kind === "refused")
+  assert.match(outcome.message, /an earlier run today left its backup/)
   // Nothing was built and the vault is untouched.
   assert.equal(await readdir(`${root}.new`).then(() => "present", () => "absent"), "absent")
   assert.deepEqual((await readdir(root)).sort(), V1_LAYOUT)

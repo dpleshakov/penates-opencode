@@ -15,18 +15,18 @@
  * them.
  */
 
-import type { Dirent } from "node:fs"
 import { copyFile, mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises"
 import { createHash } from "node:crypto"
 import { homedir } from "node:os"
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path"
 
-import { analyzeTopic, type TopicInfo } from "./document.ts"
+import { type TopicInfo } from "./document.ts"
 import { DREAMS_FILE } from "./dream.ts"
-import { FORMAT_FILE, VAULT_FORMAT, readFormatState, writeFormatStamp, type FormatState } from "./format.ts"
+import { FORMAT_FILE, VAULT_FORMAT, formatMessage, readFormatState, writeFormatStamp, type FormatRead, type FormatState } from "./format.ts"
 import { createHeader, getHeader, parseDocument, serializeDocument } from "./frontmatter.ts"
 import { isFile, isMissing, readText } from "./fs.ts"
 import { detectWsl, folderRoot, gitRoot, normalizeRemote } from "./git.ts"
+import { listPocketsAt, readTopicsAt } from "./listing.ts"
 import { POCKET_META_FILE, parsePocketMeta, serializePocketMeta, type PocketMeta, type RootWeight } from "./pocket.ts"
 import { KINDS, dateProblem, formatDate, isDate, isKind, nameProblem, type Kind } from "./text.ts"
 
@@ -489,9 +489,9 @@ export interface VerifyResult {
  * nothing besides.
  */
 export async function verifyPlan(plan: Plan, destination: string): Promise<VerifyResult> {
-  const pockets = await builtPockets(destination)
+  const pockets = await listPocketsAt(destination)
   const views = new Map<string, TopicInfo[]>()
-  for (const pocket of pockets) views.set(pocket, await builtTopics(destination, pocket))
+  for (const pocket of pockets) views.set(pocket, await readTopicsAt(destination, pocket))
   const result: VerifyResult = { sourceProblems: plan.problems, oldLines: 0, reproduced: 0, newTopics: 0, accounted: 0, bodies: 0, mismatches: [] }
   const expected = new Set<string>([FORMAT_FILE])
   const lineTopics = new Set<string>()
@@ -595,42 +595,6 @@ function metaEqual(built: PocketMeta, wanted: PocketMeta): boolean {
   })
 }
 
-/** The pocket names in a root, as the views see them: directories whose
- * names the tool accepts, sorted. Kept in step with `Vault`'s own listing —
- * `vault.ts` imports this module, so the read cannot. */
-async function builtPockets(root: string): Promise<string[]> {
-  let entries: Dirent[]
-  try {
-    entries = await readdir(root, { withFileTypes: true })
-  } catch (error) {
-    if (isMissing(error)) return []
-    throw error
-  }
-  return entries
-    .filter((entry) => entry.isDirectory() && nameProblem(entry.name) === null)
-    .map((entry) => entry.name)
-    .sort()
-}
-
-/** The topics of one pocket, as the core reads them: every markdown file is
- * a topic, whatever a hand named it. */
-async function builtTopics(root: string, pocket: string): Promise<TopicInfo[]> {
-  const dir = join(root, pocket)
-  const entries = await readdir(dir, { withFileTypes: true })
-  const names = entries
-    .filter((entry) => entry.isFile() && entry.name.length > 3 && entry.name.endsWith(".md"))
-    .map((entry) => entry.name.slice(0, -3))
-    .sort()
-  const topics = await Promise.all(
-    names.map(async (name) => {
-      const path = join(dir, `${name}.md`)
-      const text = await readText(path)
-      return text === null ? null : analyzeTopic(pocket, name, path, text)
-    }),
-  )
-  return topics.filter((topic): topic is TopicInfo => topic !== null)
-}
-
 /** Compares the old vault against the new one: the old vault is scanned, the
  * built tree is checked against the plan. The source hash around the call is
  * the caller's job. */
@@ -701,37 +665,27 @@ export interface SourceHash {
 }
 
 export type MigrateOutcome =
-  /** The root's format is not a v1 layout — nothing to migrate here. */
-  | { kind: "refused"; root: string; state: FormatState; message: string }
+  /** The root's format is not a v1 layout, or a precondition is missing —
+   * a foreign tree at the build path, a backup left by an earlier run. */
+  | { kind: "refused"; root: string; message: string; state?: FormatState }
   /** The scan found problems: the report is the whole effect. */
   | { kind: "stopped"; plan: Plan; hash: SourceHash }
-  /** A clean scan on a dry run: the report is the whole effect. */
-  | { kind: "dry"; plan: Plan; hash: SourceHash }
+  /** A clean scan on a dry run: the report is the whole effect — and a
+   * half-built tree it found is named, not removed. */
+  | { kind: "dry"; plan: Plan; hash: SourceHash; note?: string }
   /** The build failed its verify, or the source changed under the run:
    * the build is removed, the vault keeps its old layout. */
   | { kind: "aborted"; plan: Plan; hash: SourceHash; reason: string }
   /** The build is in place; the old layout sits beside it as the backup. */
   | { kind: "migrated"; plan: Plan; hash: SourceHash; backup: string; verify: VerifyResult }
 
-/** The backup of a swap that never completed: the vault path holds nothing
- * while a `<root>.prev-<day>` sits beside it. */
-async function tornBackup(root: string): Promise<string | null> {
-  const at = resolve(root)
-  let entries: Dirent[]
-  try {
-    entries = await readdir(dirname(at), { withFileTypes: true })
-  } catch {
-    return null
-  }
-  const found = entries.find((entry) => entry.isDirectory() && entry.name.startsWith(`${basename(at)}.prev-`))
-  return found === undefined ? null : join(dirname(at), found.name)
-}
-
 /** Why the run refuses a root: a word for every state that is not a v1
  * layout. `older` is not among them — a stamp naming format 0 declares the
  * very layout this run migrates, and the scan decides what the root holds. */
-function migrateRefusal(state: FormatState): string {
-  switch (state) {
+function migrateRefusal(read: FormatRead): string {
+  switch (read.state) {
+    case "torn":
+      return formatMessage(read)
     case "fresh":
       return `the vault root is fresh — empty or absent; nothing to migrate, the first write stamps it as format ${VAULT_FORMAT}`
     case "current":
@@ -744,12 +698,15 @@ function migrateRefusal(state: FormatState): string {
 }
 
 /**
- * One migration pass over the root: read the state, clear a build a crashed
- * run left behind, hash the source, scan it, and — unless the run is dry or
- * the scan stopped — build beside the vault, verify the build, hash the
- * source again, and swap. A verify failure or a changed hash discards the
- * build and leaves the vault untouched. The caller holds the root's lock
- * for the whole pass; the state here is read under it.
+ * One migration pass over the root: read the state, hash the source, scan
+ * it, and — unless the run is dry or the scan stopped — clear a build a
+ * crashed run left behind, build beside the vault, verify the build, hash
+ * the source again, and swap. A verify failure or a changed hash discards
+ * the build and leaves the vault untouched; a foreign tree at the build
+ * path and a backup left by an earlier run today refuse as outcomes,
+ * nothing throws at the caller. A dry run removes nothing: it names what
+ * it found. The caller holds the root's lock for the whole pass; the state
+ * here is read under it.
  *
  * `hash` and `verify` are seams a test drives: a table can force the
  * discard path that production never reaches honestly. Production callers
@@ -768,48 +725,46 @@ export async function runMigration(
   const verifyPlanOf = options.verify ?? verifyPlan
   const state = await readFormatState(root)
   if (state.state !== "legacy" && state.state !== "older") {
-    if (state.state === "fresh") {
-      const backup = await tornBackup(root)
-      if (backup !== null) {
-        return {
-          kind: "refused",
-          root: resolve(root),
-          state: "fresh",
-          message:
-            `the previous migration died between its two renames: the old layout sits whole at ${backup}` +
-            ` and the vault path ${resolve(root)} is empty — rename the backup back by hand before anything writes here`,
-        }
-      }
-    }
-    return { kind: "refused", root: resolve(root), state: state.state, message: migrateRefusal(state.state) }
+    return { kind: "refused", root: resolve(root), state: state.state, message: migrateRefusal(state) }
   }
-  const build = `${resolve(root)}.new`
-  // A half-built tree from a crashed run has no value: the plan is new.
-  // Only a tree the build itself marked may go — a foreign directory at
-  // this name is refused, not removed.
-  const stuck = await readdir(build).catch((error: unknown) => {
-    if (isMissing(error)) return null
-    throw error
-  })
-  if (stuck !== null && stuck.length > 0 && !(await isFile(join(build, BUILD_MARKER)))) {
-    throw new MigrationRefusal(
-      `${build} exists and carries no migration build marker; the run removes only its own half-built trees — remove it by hand if it is yours`,
-    )
-  }
-  await rm(build, { recursive: true, force: true })
+  const at = resolve(root)
+  const build = `${at}.new`
   const before = await hashTreeOf(root)
   const plan = await scanSource(root, options.day)
   plan.files = before.files
   const after = () => hashTreeOf(root).then(({ digest }) => ({ before: before.digest, after: digest }))
   if (plan.problems.length > 0) return { kind: "stopped", plan, hash: await after() }
-  if (options.dry) return { kind: "dry", plan, hash: await after() }
-  const backup = `${resolve(root)}.prev-${plan.day}`
+  // The build path is inspected before the dry exit: on a clean scan a
+  // foreign tree refuses both dry and real runs, a half-built one is named
+  // on dry and removed on a real run. A stopped run never reaches here.
+  const stuck = await inspectStuck(build)
+  if (stuck === "foreign") {
+    return {
+      kind: "refused",
+      root: at,
+      message: `${build} exists and carries no migration build marker; the run removes only its own half-built trees — remove it by hand if it is yours`,
+    }
+  }
+  if (options.dry) {
+    return {
+      kind: "dry",
+      plan,
+      hash: await after(),
+      note: stuck === "own" ? `a half-built tree sits at ${build}; a real run removes it` : undefined,
+    }
+  }
+  if (stuck === "own") await rm(build, { recursive: true, force: true })
+  const backup = `${at}.prev-${plan.day}`
   const occupied = await stat(backup).then(
     () => true,
     () => false,
   )
   if (occupied) {
-    throw new MigrationRefusal(`${backup} is still there — an earlier run today left its backup; delete or move it by hand, then run again`)
+    return {
+      kind: "refused",
+      root: at,
+      message: `${backup} is still there — an earlier run today left its backup; delete or move it by hand, then run again`,
+    }
   }
   await buildMigration(plan, build)
   const verified = await verifyPlanOf(plan, build)
@@ -824,8 +779,21 @@ export async function runMigration(
     await rm(build, { recursive: true, force: true })
     return { kind: "aborted", plan, hash, reason }
   }
-  await swapMigration(resolve(root), backup, rename)
+  await swapMigration(at, backup, rename)
   return { kind: "migrated", plan, hash, backup, verify: verified }
+}
+
+/** What sits at the build path: nothing, a tree this module's build marked
+ * — an empty directory included, the build makes it before it marks it —
+ * or a foreign directory the run must not touch. */
+async function inspectStuck(build: string): Promise<"own" | "foreign" | null> {
+  const entries = await readdir(build).catch((error: unknown) => {
+    if (isMissing(error)) return null
+    throw error
+  })
+  if (entries === null) return null
+  if (entries.length === 0) return "own"
+  return (await isFile(join(build, BUILD_MARKER))) ? "own" : "foreign"
 }
 
 /** The report for an outcome: what happened, what exists now, what to do
@@ -842,6 +810,7 @@ export function renderMigration(outcome: MigrateOutcome): string[] {
     case "dry":
       return renderScan(outcome.plan, "vault migration — dry-run", [
         hashLine(outcome.hash),
+        ...(outcome.note !== undefined ? [outcome.note] : []),
         "result: clean — dry-run only, nothing written",
       ])
     case "aborted":

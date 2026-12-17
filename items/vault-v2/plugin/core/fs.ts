@@ -4,7 +4,7 @@
  */
 
 import { randomBytes } from "node:crypto"
-import { mkdir, open, readFile, rename, rm, stat } from "node:fs/promises"
+import { mkdir, open, readFile, rename, rm, stat, utimes } from "node:fs/promises"
 import { basename, dirname, join } from "node:path"
 
 const tails = new Map<string, Promise<unknown>>()
@@ -62,9 +62,11 @@ export class LockTimeout extends Error {
  * Runs `task` under a lock file beside the target: two peer-room panes are
  * two processes writing one pocket, and only an exclusive create on the
  * filesystem arbitrates between them. The lock file carries its holder's
- * token; a lock older than `staleMs` belongs to a dead holder and is broken.
- * Releasing removes the file only while it still carries our token, so a
- * holder that was broken does not unlink the lock of whoever broke it.
+ * token; a holder refreshes the file's mtime while its task runs — a long
+ * task is alive, not stale — and a lock that still outgrows `staleMs`
+ * belongs to a dead holder and is broken. Releasing removes the file only
+ * while it still carries our token, so a holder that was broken does not
+ * unlink the lock of whoever broke it.
  */
 export async function withLock<T>(path: string, task: () => Promise<T>, options: LockOptions = {}): Promise<T> {
   const { timeoutMs, retryMs, staleMs } = { ...LOCK_DEFAULTS, ...options }
@@ -95,9 +97,22 @@ export async function withLock<T>(path: string, task: () => Promise<T>, options:
     if (Date.now() >= deadline) throw new LockTimeout(lock, timeoutMs)
     await sleep(retryMs)
   }
+  // The heartbeat fires every third of the stale window and touches the
+  // file only while it still carries this holder's token: a lock that was
+  // broken belongs to whoever broke it, and their mtime is not ours to
+  // keep fresh. A beat is fire-and-forget: whatever fails in it — a read
+  // the mount refuses, a file that vanished — says nothing.
+  const beat = setInterval(() => {
+    void readText(lock)
+      .then((held) => {
+        if (held === token) return utimes(lock, new Date(), new Date()).catch(() => {})
+      })
+      .catch(() => {})
+  }, staleMs / 3)
   try {
     return await task()
   } finally {
+    clearInterval(beat)
     if ((await readText(lock)) === token) await rm(lock, { force: true }).catch(() => {})
   }
 }

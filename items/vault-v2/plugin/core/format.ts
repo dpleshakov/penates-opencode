@@ -5,14 +5,17 @@
  * readable stamp decides before anything else: an empty root carrying a
  * foreign stamp is not fresh. An unstamped root with the v1 layout signs
  * counts as format 0; an unreadable stamp counts as unknown, whatever lies
- * beside it. Reading decides; only `fresh` and `current` write.
+ * beside it. A root that holds nothing while a migration backup sits beside
+ * it counts as torn — the last swap died between its two renames. Reading
+ * decides; only `fresh` and `current` write.
  */
 
 import type { Dirent } from "node:fs"
 import { readdir } from "node:fs/promises"
-import { join } from "node:path"
+import { basename, dirname, join, resolve } from "node:path"
 
 import { isFile, isMissing, readText, writeFileAtomic } from "./fs.ts"
+import { isDate } from "./text.ts"
 
 /** The stamp file, at the vault root. */
 export const FORMAT_FILE = "_vault.json"
@@ -38,12 +41,18 @@ export type FormatState =
   | "newer"
   /** Populated, no stamp, no v1 signs — or a stamp that will not read. */
   | "unknown"
+  /** The last migration swap died between its two renames: the vault path
+   * is missing or empty, and a `<root>.prev-*` backup sits beside it. */
+  | "torn"
 
-/** What a root reads out as: the state, and the number the vault carries. */
+/** What a root reads out as: the state, the number the vault carries, and —
+ * torn only — where the backup of the half-done swap sits. */
 export interface FormatRead {
   state: FormatState
   /** The stamp's number, 0 for a v1 layout, null when there is none to name. */
   format: number | null
+  /** The backup a torn state names: the old layout, whole, one rename away. */
+  backup?: string
 }
 
 /** The format number out of a stamp's text; null when the text will not
@@ -65,10 +74,10 @@ export function serializeFormatStamp(format: number = VAULT_FORMAT): string {
 }
 
 /** Classifies a root, pure: the stamp's text (null — no stamp file), whether
- * the v1 signs show, and whether the root holds anything at all. A stamp
- * that reads decides first — emptiness and the signs come after it; an
- * empty root without a stamp is fresh. */
-export function classifyFormat(stampText: string | null, signs: boolean, populated: boolean): FormatRead {
+ * the v1 signs show, whether the root holds anything at all, and — beside an
+ * empty or missing root — the migration backup found there. A stamp that
+ * reads decides first; torn beats fresh, everything else beats torn. */
+export function classifyFormat(stampText: string | null, signs: boolean, populated: boolean, backup: string | null = null): FormatRead {
   if (stampText !== null) {
     const stamp = parseFormatStamp(stampText)
     if (stamp === null) return { state: "unknown", format: null }
@@ -76,20 +85,25 @@ export function classifyFormat(stampText: string | null, signs: boolean, populat
     if (stamp > VAULT_FORMAT) return { state: "newer", format: stamp }
     return { state: "current", format: stamp }
   }
-  if (!populated) return { state: "fresh", format: null }
+  if (!populated) {
+    return backup === null ? { state: "fresh", format: null } : { state: "torn", format: null, backup }
+  }
   return signs ? { state: "legacy", format: 0 } : { state: "unknown", format: null }
 }
 
-/** Reads the root and classifies it. A missing root is fresh; a root or a
- * stamp that cannot be read at all is unknown — the notice tells the user
- * what to fix, a raw file error would only reach the agent as noise. */
+/** Reads the root and classifies it. A missing root is fresh — unless a
+ * migration backup sits beside it, which reads as torn; a root or a stamp
+ * that cannot be read at all is unknown — the notice tells the user what to
+ * fix, a raw file error would only reach the agent as noise. */
 export async function readFormatState(root: string): Promise<FormatRead> {
   let entries: Dirent[]
   try {
     entries = await readdir(root, { withFileTypes: true })
   } catch (error) {
-    return isMissing(error) ? { state: "fresh", format: null } : { state: "unknown", format: null }
+    if (!isMissing(error)) return { state: "unknown", format: null }
+    return tornOrFresh(root)
   }
+  if (entries.length === 0) return tornOrFresh(root)
   let stampText: string | null
   try {
     stampText = await readText(join(root, FORMAT_FILE))
@@ -98,7 +112,27 @@ export async function readFormatState(root: string): Promise<FormatRead> {
   }
   // The signs matter only while the stamp is absent; a stamped root skips the walk.
   const signs = stampText === null ? await legacySigns(root, entries) : false
-  return classifyFormat(stampText, signs, entries.length > 0)
+  return classifyFormat(stampText, signs, true)
+}
+
+/** Nothing at the vault path: fresh, unless a migration backup sits beside
+ * it — then the last swap died between its two renames, and the backup is
+ * where the old layout waits. Only a backup the swap itself names trips the
+ * gate: `<root>.prev-<day>` with a real day — a hand's `vault.prev-notes`
+ * beside the vault is not the mechanism's. */
+async function tornOrFresh(root: string): Promise<FormatRead> {
+  const at = resolve(root)
+  let siblings: Dirent[]
+  try {
+    siblings = await readdir(dirname(at), { withFileTypes: true })
+  } catch {
+    return { state: "fresh", format: null }
+  }
+  const prefix = `${basename(at)}.prev-`
+  const backup = siblings.find(
+    (entry) => entry.isDirectory() && entry.name.startsWith(prefix) && isDate(entry.name.slice(prefix.length)),
+  )
+  return backup === undefined ? { state: "fresh", format: null } : { state: "torn", format: null, backup: join(dirname(at), backup.name) }
 }
 
 /** Whether the v1 layout shows beside the stamp's absence: the registry at
@@ -128,6 +162,8 @@ function formatProblem(read: FormatRead): string {
       return `the vault carries format ${read.format}, older than this tool's format ${VAULT_FORMAT}`
     case "newer":
       return `the vault carries format ${read.format}, newer than this tool's format ${VAULT_FORMAT}`
+    case "torn":
+      return `the vault path holds nothing while a migration backup sits at ${read.backup} — a swap died between its two renames`
     default:
       return "the vault root holds files, carries no readable format stamp, and shows no v1 layout either"
   }
@@ -140,6 +176,8 @@ function formatAdvice(read: FormatRead): string {
     case "legacy":
     case "older":
       return `tell the user: migrating to format ${VAULT_FORMAT} runs only on the user's word, like a dream — do not start it yourself; until then nothing from this session reaches memory`
+    case "torn":
+      return `tell the user: rename the backup back to the vault path by hand — until then nothing from this session reaches memory`
     case "newer":
       return `tell the user: the plugin item needs updating to format ${read.format} — do not edit the stamp by hand; until then nothing from this session reaches memory`
     default:
