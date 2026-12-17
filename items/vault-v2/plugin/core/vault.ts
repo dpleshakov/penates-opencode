@@ -375,10 +375,17 @@ export class Vault {
    * Everything that can refuse is checked first, so a refusal leaves no
    * pocket and no file behind. Warnings do not refuse: the entry is written
    * and the warning names what to look at.
+   *
+   * The whole run sits in the root's own queue, entered before any await:
+   * concurrent writes keep their call order, and the format gate — the
+   * first check inside — answers "closed" to any call, before the input
+   * checks run.
    */
   async write(input: WriteInput): Promise<WriteResult> {
-    // The gate reads before any input check, as in dream: a closed vault
-    // answers "closed" to any call, whatever the call carries.
+    return exclusive(this.root, () => this.writeQueued(input))
+  }
+
+  private async writeQueued(input: WriteInput): Promise<WriteResult> {
     const fresh = (await this.requireFormat()).state === "fresh"
     const today = this.today()
     this.checkName(input.pocket, "pocket")
