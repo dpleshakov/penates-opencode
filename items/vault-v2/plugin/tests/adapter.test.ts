@@ -7,6 +7,7 @@ import { test } from "node:test"
 import { KINDS, STATUSES, Vault } from "../core/index.ts"
 import {
   TOOL_SPECS,
+  dreamVault,
   isTopLevel,
   marksAsWrite,
   migrateVault,
@@ -15,6 +16,7 @@ import {
   sessionFactsOf,
   writeVault,
   type SessionFacts,
+  type SessionList,
 } from "../adapter.ts"
 import { day, fixture, refusal } from "./helpers.ts"
 
@@ -238,4 +240,28 @@ test("migrate refuses as text, never as a throw; dry takes only a boolean", asyn
   assert.match(refused.content, /nothing to migrate/)
   assert.equal(refused.unfreeze, undefined)
   await refusal(migrateVault({ dry: "yes" }, session, vault), "invalid-input", /dry must be a boolean/)
+})
+
+test("a stamped dream prints its warnings", async (t) => {
+  const { vault } = await fixture(t)
+  const session = await seated(t)
+  const list: SessionList = async () => {
+    throw new Error("a stamped dream must not walk the sessions")
+  }
+  const content = await dreamVault({ done: "the fix landed, currently unreleased" }, session, vault, list)
+  assert.match(content, /^stamped: /m)
+  assert.match(content, /warning: the summary carries status words \(currently, unreleased\)/)
+})
+
+test("the one error the core throws — a torn swap — renders as text too", async (t) => {
+  const session = await seated(t)
+  const broken = {
+    migrate: async () => {
+      throw new Error("the swap failed and its rollback failed too: the vault is torn")
+    },
+  } as unknown as Vault
+  const rendered = await migrateVault({}, session, broken)
+  assert.match(rendered.content, /vault migration — failed/)
+  assert.match(rendered.content, /rollback failed/)
+  assert.equal(rendered.unfreeze, undefined)
 })

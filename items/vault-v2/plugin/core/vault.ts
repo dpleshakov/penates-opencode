@@ -299,12 +299,16 @@ export class Vault {
   /** Stamps the dream: one line in `_dreams.md` at the vault root, tagged
    * with the dreaming session's id — the next program subtracts it, so a
    * dream never lists itself or its predecessors. The summary is flattened
-   * to one line: the log is read line by line, by the next dreams. */
-  async dream(input: { done: string; source?: string }): Promise<{ path: string; line: string }> {
+   * to one line: the log is read line by line, by the next dreams. The
+   * summary passes the same inspection a write's fields do: a
+   * secret-looking or status-worded line is stamped, with the warning
+   * naming what to look at. */
+  async dream(input: { done: string; source?: string }): Promise<{ path: string; line: string; warnings: WriteWarning[] }> {
     return this.underRootLock(async () => {
       const fresh = (await this.requireFormat()).state === "fresh"
       const done = typeof input.done === "string" ? input.done.replace(/\s+/g, " ").trim() : ""
       if (done === "") throw new VaultError("invalid-input", "done is missing: stamp the dream with one line on what it did")
+      const warnings = this.warnFindings(inspectText("summary", done))
       const path = join(this.root, DREAMS_FILE)
       const now = this.clock()
       const stamp: DreamStamp = {
@@ -328,7 +332,7 @@ export class Vault {
           this.lock,
         ),
       )
-      return { path, line }
+      return { path, line, warnings }
     })
   }
 
@@ -366,11 +370,23 @@ export class Vault {
    * The v1 → v2 migration, on the user's word only. The whole pass —
    * state, build, verify, swap — sits under the root's lock, and the
    * format state is re-read under it, so a root that already moved cannot
-   * be migrated twice. The root itself is not raised: a missing one is the
-   * run's refusal, not a directory the lock leaves behind. The result is
-   * structural; the caller renders it.
+   * be migrated twice. Neither the root nor its ancestors are raised: a
+   * missing one is the run's refusal, not a directory the lock leaves
+   * behind. The result is structural; the caller renders it.
    */
   async migrate(input: { dry?: boolean } = {}): Promise<MigrateOutcome> {
+    // The lock file and the backup both live in the root's parent, so a
+    // parent that does not exist refuses before any mkdir: a dry run on a
+    // deep missing root builds nothing, not even the vault's ancestors.
+    const parent = dirname(this.root)
+    if (!(await isDirectory(parent))) {
+      return {
+        kind: "refused",
+        root: this.root,
+        state: "fresh",
+        message: `${parent} is not an existing directory; the migration builds nothing, not even the vault's ancestors — create the parent or point the root at an existing directory`,
+      }
+    }
     return this.underRootLock(() => runMigration(this.root, { dry: input.dry ?? false, day: this.today() }), { raise: false })
   }
 
@@ -393,12 +409,15 @@ export class Vault {
 
   /** The root's own queue and, inside it, the lock file beside the root:
    * the shared outer lock of `write`, `dream` and `migrate`. Lock order is
-   * always root → file. The root is raised before the lock — the lock file
-   * sits in its parent — unless the caller declines: `migrate` refuses a
-   * missing root instead of leaving an empty directory behind. */
+   * always root → file. The root is raised only while it reads fresh — on
+   * a torn path even a refusal must leave nothing behind — and `migrate`
+   * declines the raise altogether: it refuses a missing root itself, and
+   * a dry run builds nothing, ancestors included. */
   private underRootLock<T>(task: () => Promise<T>, options: { raise?: boolean } = {}): Promise<T> {
     return exclusive(this.root, async () => {
-      await ensureDirectory(options.raise === false ? dirname(this.root) : this.root)
+      if (options.raise !== false && (await readFormatState(this.root)).state === "fresh") {
+        await ensureDirectory(this.root)
+      }
       return withLock(this.root, task, this.lock)
     })
   }
@@ -526,7 +545,11 @@ export class Vault {
   private inspect(entry: Entry, summary: string | null | undefined): WriteWarning[] {
     const findings = [...inspectText("text", entry.lines.join("\n"))]
     if (summary) findings.push(...inspectText("summary", summary))
-    // One warning per kind and field; the rules that fired are listed in it.
+    return this.warnFindings(findings)
+  }
+
+  /** One warning per kind and field; the rules that fired are listed in it. */
+  private warnFindings(findings: Finding[]): WriteWarning[] {
     const details = new Map<string, string[]>()
     for (const finding of findings) {
       const key = `${finding.kind}:${finding.field}`

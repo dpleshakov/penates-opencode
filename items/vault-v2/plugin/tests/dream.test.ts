@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
 
-import { Vault, dreamSourceIds, lastDream, parseDreamStamps, selectDreamSessions, stampMillis, type SessionRow } from "../core/index.ts"
+import { Vault, dreamSourceIds, lastDream, parseDreamStamps, renderDreamProgram, selectDreamSessions, stampMillis, type SessionRow } from "../core/index.ts"
 import { dreamVault, timeMillis, walkSessions, type SessionList } from "../adapter.ts"
 import { fixture, refusal } from "./helpers.ts"
 
@@ -59,6 +59,15 @@ test("a multiline summary lands as one line", async (t) => {
   const stamps = parseDreamStamps(await readFile(join(root, "_dreams.md"), "utf8"))
   assert.equal(stamps.length, 1)
   assert.equal(stamps[0].summary, "replayed three sessions today")
+})
+
+test("a secret-looking summary is stamped, with the warning a write would carry", async (t) => {
+  const { root, vault } = await dreamFixture(t)
+  const result = await vault.dream({ done: "stored the token=" + "Zx9Qw8Er7Vt6".repeat(3), source: "ses_x" })
+  assert.deepEqual(result.warnings.map((warning) => warning.kind), ["secret"])
+  assert.match(result.warnings[0].message, /the summary looks like it holds a secret/)
+  // The warning does not refuse: the stamp itself landed.
+  assert.match(await readFile(join(root, "_dreams.md"), "utf8"), /token=/)
 })
 
 test("stamps written before the tool carry no source and still date the last dream", () => {
@@ -207,6 +216,20 @@ test("a row the archive walk carries is closed by its listing, not its timestamp
   const selection = selectDreamSessions(rows, { last: null }, new Set())
   assert.deepEqual(selection.closed.map((row) => row.id), ["ses_a"])
   assert.deepEqual(selection.open.map((row) => row.id), ["ses_b"])
+})
+
+test("an archived row with no readable archive time replays, shown as time-unreadable", () => {
+  // The epoch trap: `archivedAt ?? 0` counted the row as archived at the
+  // epoch, so a windowed dream silently dropped it from the replay.
+  const rows: SessionRow[] = [
+    { id: "ses_lost", title: "Lost stamp", directory: "/w", topLevel: true, archived: true, updated: ms("2026-12-15 10:00"), archivedAt: null },
+    { id: "ses_old", title: "Old", directory: "/w", topLevel: true, archived: true, updated: ms("2026-12-06 10:00"), archivedAt: ms("2026-12-07 08:00") },
+  ]
+  const selection = selectDreamSessions(rows, { last: ms("2026-12-12 09:30") }, new Set())
+  assert.deepEqual(selection.closed.map((row) => row.id), ["ses_lost"])
+  const program = renderDreamProgram({ root: "/v", last: null, selection, topics: [], findings: [] })
+  assert.match(program, /archived \(time unreadable\)/)
+  assert.doesNotMatch(program, /1970/)
 })
 
 test("dream without done walks both filters and prints the program", async (t) => {

@@ -90,9 +90,11 @@ export async function folderRoot(directory: string, options: { home: string; wsl
 }
 
 /** The comparable form of a remote URL: no scheme, no userinfo, no `.git`
- * suffix, lowercased — credentials never reach the vault. */
+ * suffix, no query or fragment, lowercased — credentials never reach the
+ * vault, and a token in a query (`…r.git?token=…`) must not either. */
 export function normalizeRemote(url: string): string {
   let s = url.trim()
+  s = s.replace(/[?#].*$/, "")
   s = s.replace(/\.git$/, "")
   s = s.replace(/^[a-zA-Z][\w+.-]*:\/\//, "")
   s = s.replace(/^[^/@]+@/, "")

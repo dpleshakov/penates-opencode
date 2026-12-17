@@ -140,6 +140,9 @@ test("remote URLs fold to one comparable form, credentials never included", () =
     ["https://github.com/u/r.git", "github.com/u/r"],
     ["ssh://git@github.com/u/r.git", "github.com/u/r"],
     ["https://user@github.com/u/r", "github.com/u/r"],
+    ["https://github.com/u/r.git?token=abc123", "github.com/u/r"],
+    ["https://github.com/u/r#readme", "github.com/u/r"],
+    ["git@github.com:u/r.git?token=abc123", "github.com/u/r"],
   ] as const) {
     assert.equal(normalizeRemote(url), want, url)
   }

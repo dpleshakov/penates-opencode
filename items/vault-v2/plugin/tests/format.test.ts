@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test, type TestContext } from "node:test"
@@ -225,6 +225,15 @@ test("every tool's path refuses a blocked format; the raw reads stay open", asyn
   const tornRoot = join(parent, "vault")
   await mkdir(join(parent, "vault.prev-2026-12-17"), { recursive: true })
   await refusal(new Vault({ root: tornRoot, wsl: false }).write({ pocket: "p", topic: "t", kind: "memory", text: "x", create: true }), "vault-format", /died between its two renames/)
+  // The refusal raised nothing — not for a valid call, not for an invalid
+  // one: the vault path stays absent, no lock is left behind, the backup
+  // keeps its name whole. A hand's `mv` of the backup cannot land inside
+  // a directory that does not exist.
+  await refusal(new Vault({ root: tornRoot, wsl: false }).write({ pocket: "..", topic: "t", kind: "memory", text: "x" }), "vault-format", pattern)
+  await refusal(new Vault({ root: tornRoot, wsl: false }).dream({ done: "stamped a dream" }), "vault-format", pattern)
+  assert.equal(await stat(tornRoot).then(() => "present", () => "absent"), "absent")
+  assert.equal(await stat(`${tornRoot}.lock`).then(() => "present", () => "absent"), "absent")
+  assert.deepEqual(await readdir(join(parent, "vault.prev-2026-12-17")), [])
 })
 
 test("the first write stamps the root; refusals before it leave it fresh", async (t) => {

@@ -90,6 +90,8 @@ Without `--root <dir>` the root is `$VAULT_DIR`, else under the opencode config.
 
 Two refusals are cleared by hand. The backup's name for today is taken — an earlier run today left its `<root>.prev-<day>`: delete or move it, then run again. A full `<root>.new` carries no build marker — a run killed between the verify and the swap: remove it by hand if it is yours, since the run removes only its own half-built trees.
 
+Two v1 shapes are refused by name and carried by no run: a `members/` directory in a pocket — the layout of a second working copy, `members/<copy>/…` — and an `areas/` directory under a pocket's `docs/` — the monorepo layout, `docs/areas/<name>/`. Both stop the scan with that name in the report; whether their content moves into the flat layout is the hand's decision, made on the user's word.
+
 ## Nudges
 
 The archive nudge is always on: when a top-level session that did meaningful work is archived without a single write, one synthetic message asks it to save what it learned. The idle nudge — off by default — fires that same one nudge earlier, the first time the session sits idle after such work. On a locked format neither fires — there is nothing to write into:

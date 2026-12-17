@@ -5,7 +5,7 @@
  * assert), the tests run this on plain node.
  */
 
-import { KINDS, STATUSES, Vault, VaultError, renderMigration, renderReview, renderSearch, type SessionRow, type WriteInput } from "./core/index.ts"
+import { KINDS, STATUSES, Vault, VaultError, renderMigration, renderReview, renderSearch, type MigrateOutcome, type SessionRow, type WriteInput } from "./core/index.ts"
 
 /** The session as the API hands it over: an id, an optional parent, and the
  * location the conversation sits in. */
@@ -164,7 +164,9 @@ export function marksAsWrite(tool: string, input: unknown): boolean {
   return false
 }
 
-/** `vault.dream`: the program — or, with `done`, the stamp that closes one. */
+/** `vault.dream`: the program — or, with `done`, the stamp that closes one.
+ * The stamp passes the same inspection a write does; its warnings ride the
+ * output the way a write's do. */
 export async function dreamVault(input: unknown, session: SessionFacts, vault: Vault, list: SessionList): Promise<string> {
   const done = fields(input).done
   if (done !== undefined && done !== null) {
@@ -172,7 +174,9 @@ export async function dreamVault(input: unknown, session: SessionFacts, vault: V
       throw new VaultError("invalid-input", "done must be a non-empty string: one line on what the dream did")
     }
     const result = await vault.dream({ done, source: session.id })
-    return `stamped: ${result.path}`
+    const lines = [`stamped: ${result.path}`]
+    for (const warning of result.warnings) lines.push(`warning: ${warning.message}`)
+    return lines.join("\n")
   }
   const rows = [...(await walkSessions(list, true)), ...(await walkSessions(list, false))]
   return vault.dreamProgram({ rows, caller: session.id })
@@ -189,15 +193,24 @@ export interface ToolOutput {
 
 /** `vault.migrate`: the v1 → current migration, the whole pass in one
  * call, on the user's word. Refusals are outcomes, not throws — every
- * migration outcome renders as text; only a malformed `dry` is refused
- * as invalid input. A migrated outcome flags the unfreeze, and index.ts
- * resets the session's frozen view. */
+ * migration outcome renders as text; the one error the core can still
+ * raise, a torn vault the rollback could not repair, renders as text too:
+ * the promise to the model is text, never a throw. Only a malformed `dry`
+ * is refused as invalid input. A migrated outcome flags the unfreeze, and
+ * index.ts resets the session's frozen view. */
 export async function migrateVault(input: unknown, _session: SessionFacts, vault: Vault): Promise<ToolOutput> {
   const dry = fields(input).dry
   if (dry !== undefined && dry !== null && typeof dry !== "boolean") {
     throw new VaultError("invalid-input", "dry must be a boolean")
   }
-  const outcome = await vault.migrate({ dry: dry === true })
+  let outcome: MigrateOutcome
+  try {
+    outcome = await vault.migrate({ dry: dry === true })
+  } catch (error) {
+    return {
+      content: ["vault migration — failed", error instanceof Error ? error.message : String(error)].join("\n"),
+    }
+  }
   const lines = renderMigration(outcome)
   if (outcome.kind === "migrated") {
     lines.push("the vault tools work from this moment on; the start view this session froze still carries the format notice — do not repeat it")
@@ -288,7 +301,7 @@ const WRITE_DESCRIPTION = `Write one dated entry into the vault — your memory,
 
 const REVIEW_DESCRIPTION = `Mechanical review of the vault, read-only. Marks what a machine can see: expired todos and todos without an expires date, twin pockets (two pockets sharing one git remote, or one name a prefix of another), topics without a summary, files without a header the tool can read, views grown over their line ceilings. It never decides — merging, rewriting or deleting a finding is the dream's judgment.`
 
-const DREAM_DESCRIPTION = `The dream program — the consolidation brief. Prints the last dream's date and what it did, the top-level sessions closed (archived) since it, the top-level sessions still open with no /done — a listing is not work, and what to do with them is the dream agent's decision — the topics whose header says updated since the last dream, and the review findings. Stamped sessions and the dreaming session itself are subtracted, so a dream never lists itself. With done, stamps the dream instead: one line in the dream log at the vault root, tagged with this session's id.`
+const DREAM_DESCRIPTION = `The dream program — the consolidation brief. Prints the last dream's date and what it did, the top-level sessions closed (archived) since it, the top-level sessions still open with no /done — a listing is not work, and what to do with them is the dream agent's decision — the topics whose header says updated since the last dream, and the review findings. Stamped sessions and the dreaming session itself are subtracted, so a dream never lists itself. With done, stamps the dream instead: one line in the dream log at the vault root, tagged with this session's id; like a write, a secret-looking or status-worded line is stamped with a warning in the output.`
 
 const MIGRATE_DESCRIPTION = `Migrate a v1 vault — the old layout of INDEX.md files and memory/todo/docs subdirectories — to the format this tool writes. Runs only on the user's word, like a dream: never start it on your own. One call carries the whole pass: the vault is scanned first, and any problem — a lost INDEX line, an unknown file — stops the run with a report and nothing is written; a clean scan is built beside the vault, verified line by line and byte for byte against the old INDEX, then swapped in, with the old layout kept beside it as a backup the report names. Pass dry: true for the report alone — the scan, the plan and the hashes, nothing built or moved. Refusals come back as text, never as errors.`
 

@@ -23,6 +23,15 @@ test("a name is one filename-safe path component", () => {
   for (const [name, why] of refused) assert.match(nameProblem(name) ?? "", why, JSON.stringify(name))
 })
 
+test("a name is bounded in bytes too, so no suffix can overflow the filesystem's", () => {
+  assert.equal(nameProblem("x".repeat(128)), null)
+  assert.match(nameProblem("x".repeat(129)) ?? "", /128 characters/)
+  // 73 CJK letters sit within the 128-character limit but count 219 bytes
+  // in UTF-8: the byte ceiling refuses them before any directory is created.
+  assert.match(nameProblem("漢".repeat(73)) ?? "", /218 bytes/)
+  assert.equal(nameProblem("漢".repeat(72)), null)
+})
+
 test("kinds and statuses are closed lists", () => {
   for (const kind of ["memory", "docs", "todo"]) assert.ok(isKind(kind))
   for (const kind of ["note", "Memory", undefined, 1]) assert.equal(isKind(kind), false)
@@ -66,6 +75,26 @@ test("a secret in the summary is reported against the summary", () => {
     findings.map((finding) => [finding.kind, finding.field, finding.detail]),
     [["secret", "summary", "credential assignment"]],
   )
+})
+
+test("userinfo in a URL and a Basic auth value fire; their prose neighbours stay quiet", () => {
+  const fires: Array<[string, string]> = [
+    ["postgres://app:pass@db.internal/paydb", "url userinfo"],
+    ["the backup pulled from mysql://root:hunter2@10.0.0.7/app", "url userinfo"],
+    ["sent Authorization: Basic dXNlcjpwYXNzX2hlcmU=", "basic auth value"],
+  ]
+  for (const [text, rule] of fires) {
+    const findings = inspectText("text", text)
+    const secret = findings.find((finding) => finding.kind === "secret")
+    assert.equal(secret?.detail, rule, text)
+    assert.ok(!JSON.stringify(findings).includes("@"), `the finding echoes the value of ${rule}`)
+  }
+  const quiet = [
+    "connect to postgres://app@db.internal/db read-only — no password in the address",
+    "the dev server answers at https://example.com:8080/status",
+    "the header sent Authorization: Basic authentication downstream",
+  ]
+  for (const text of quiet) assert.deepEqual(inspectText("text", text), [], text)
 })
 
 test("prose that merely talks about tokens, hashes and identifiers stays quiet", () => {

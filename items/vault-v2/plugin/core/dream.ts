@@ -119,7 +119,9 @@ export interface SessionRow {
   archived: boolean
   /** Last activity, epoch millis. */
   updated: number
-  /** When the session was archived, epoch millis; null — never archived. */
+  /** When the session was archived, epoch millis; null — never archived,
+   * or archived at a time the listing did not carry readably (such a row
+   * replays, its line shown as time-unreadable). */
   archivedAt: number | null
 }
 
@@ -135,7 +137,9 @@ export interface DreamSelection {
  * subtracted. Which list a row belongs to is what its listing answered
  * to — the archive filter, not a timestamp guess. The closed list takes a
  * session only when its archive falls in the window — being touched is
- * not work; without a last dream, everything on record. */
+ * not work; without a last dream, everything on record. An archived row
+ * whose archive time did not read counts as inside the window: the
+ * listing said archived, the timestamp only dates the window. */
 export function selectDreamSessions(
   rows: readonly SessionRow[],
   window: { last: number | null },
@@ -143,7 +147,7 @@ export function selectDreamSessions(
 ): DreamSelection {
   const mine = rows.filter((row) => row.topLevel && row.id !== "" && !exclude.has(row.id))
   const closed = mine
-    .filter((row) => row.archived && (window.last === null || (row.archivedAt ?? 0) >= window.last))
+    .filter((row) => row.archived && (window.last === null || row.archivedAt === null || row.archivedAt >= window.last))
     .sort((a, b) => (a.archivedAt ?? 0) - (b.archivedAt ?? 0))
   const open = mine
     .filter((row) => !row.archived && (window.last === null || row.updated >= window.last))
@@ -165,10 +169,11 @@ export interface DreamProgram {
   findings: readonly ReviewFinding[]
 }
 
-function sessionLine(row: SessionRow, kind: "archived" | "updated", ms: number): string {
+function sessionLine(row: SessionRow, kind: "archived" | "updated", ms: number | null): string {
   const title = row.title?.trim() ? `"${row.title.trim()}"` : "(untitled)"
   const where = row.directory === undefined ? "" : `  ${row.directory}`
-  return `  - ${kind} ${formatStamp(ms)}  ${row.id}  ${title}${where}`
+  const when = ms === null ? `${kind} (time unreadable)` : `${kind} ${formatStamp(ms)}`
+  return `  - ${when}  ${row.id}  ${title}${where}`
 }
 
 /**
@@ -195,7 +200,7 @@ export function renderDreamProgram(program: DreamProgram): string {
   const { closed, open } = program.selection
   if (closed.length > 0) {
     lines.push("", closed.length === 1 ? "1 closed session:" : `${closed.length} closed sessions:`)
-    for (const row of closed) lines.push(sessionLine(row, "archived", row.archivedAt ?? 0))
+    for (const row of closed) lines.push(sessionLine(row, "archived", row.archivedAt))
   }
   if (open.length > 0) {
     const count = open.length === 1 ? "1 open session" : `${open.length} open sessions`

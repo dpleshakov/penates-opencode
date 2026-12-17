@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { execFile } from "node:child_process"
-import { mkdtemp, mkdir, readFile, readdir, realpath, rm, stat, symlink, writeFile } from "node:fs/promises"
+import { chmod, mkdtemp, mkdir, readFile, readdir, readlink, realpath, rm, stat, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test, type TestContext } from "node:test"
@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url"
 import {
   FORMAT_FILE,
   MigrationRefusal,
+  MigrationTorn,
   Vault,
   buildMigration,
   hashTree,
@@ -429,6 +430,22 @@ test("unknown entries at every level stop the scan", async (t) => {
   assert.equal(problem(plan, /unknown file at the vault root/).where, "stray.txt")
 })
 
+test("the v1 forms the migration does not carry are refused by name", async (t) => {
+  const root = await flawed(t, async (root) => {
+    await mkdir(join(root, "_global", "members", "copy", "todo"), { recursive: true })
+    await writeFile(join(root, "_global", "members", "copy", "todo", "second.md"), "# Second copy\n")
+    await mkdir(join(root, "_global", "docs", "areas", "web"), { recursive: true })
+    await writeFile(join(root, "_global", "docs", "areas", "web", "page.md"), "# Page\n")
+  })
+  const plan = await scanSource(root, "2026-12-16")
+  const members = problem(plan, /members/)
+  assert.equal(members.where, "_global/members")
+  assert.match(members.what, /second working copy/)
+  const areas = problem(plan, /areas/)
+  assert.equal(areas.where, "_global/docs/areas")
+  assert.match(areas.what, /monorepo/)
+})
+
 test("a todo without a readable expires stops the scan", async (t) => {
   const root = await flawed(t, async (root) => {
     await writeFile(join(root, "_global", "todo", "no-expiry.md"), "# No expiry\n")
@@ -472,6 +489,77 @@ test("the swap moves the build in and reverses a failed second rename", async ()
     from === "/vault.new" ? Promise.reject(new Error("occupied")) : record(from, to)
   await assert.rejects(swapMigration("/vault", "/vault.prev-2026-12-16", failsOnBuild), /occupied/)
   assert.deepEqual(calls, ["/vault → /vault.prev-2026-12-16", "/vault.prev-2026-12-16 → /vault"])
+})
+
+test("a swap whose rollback also fails throws torn, naming the backup", async () => {
+  let call = 0
+  const failsAfterTheFirst = (from: string, to: string): Promise<void> =>
+    ++call === 1 ? Promise.resolve() : Promise.reject(new Error("occupied"))
+  await assert.rejects(swapMigration("/vault", "/vault.prev-2026-12-16", failsAfterTheFirst), (error: unknown) => {
+    assert.ok(error instanceof MigrationTorn, `expected MigrationTorn, got ${String(error)}`)
+    assert.match(error.message, /occupied/)
+    assert.match(error.message, /\/vault\.prev-2026-12-16/)
+    assert.match(error.message, /the vault is torn; rename the backup back/)
+    assert.match(error.message, /remove the verified build still sitting at \/vault\.new/)
+    return true
+  })
+})
+
+test("a symlink at the vault path is refused, the real directory named", async (t) => {
+  const real = await v1(t)
+  const link = `${real}-link`
+  t.after(() => rm(link, { force: true }))
+  await symlink(real, link)
+  const outcome = await vaultAt(link).migrate()
+  assert.ok(outcome.kind === "refused", `expected refused, got: ${renderMigration(outcome).join(" | ")}`)
+  assert.match(outcome.message, /is a symlink/)
+  assert.ok(outcome.message.includes(await realpath(real)), outcome.message)
+  // Nothing moved, nothing was built: the link and the v1 layout stand.
+  assert.equal(await readlink(link), real)
+  assert.deepEqual((await readdir(real)).sort(), V1_LAYOUT)
+  assert.equal(await readdir(`${link}.new`).then(() => "present", () => "absent"), "absent")
+})
+
+test("a deep missing root refuses without building its ancestors", async (t) => {
+  const parent = await mkdtemp(join(tmpdir(), "vault-deep-"))
+  t.after(() => rm(parent, { recursive: true, force: true }))
+  const missing = join(parent, "a", "b", "vault")
+  for (const dry of [true, false]) {
+    const outcome = await vaultAt(missing).migrate({ dry })
+    assert.ok(outcome.kind === "refused", `dry=${dry}: expected refused, got ${outcome.kind}`)
+    assert.match(outcome.message, /is not an existing directory/)
+    assert.equal(await stat(join(parent, "a")).then(() => "present", () => "absent"), "absent", `dry=${dry} built ancestors`)
+  }
+})
+
+test("a file squatting on the build path is a refused outcome, not a throw", async (t) => {
+  const root = await v1(t)
+  const squatter = `${root}.new`
+  t.after(() => rm(squatter, { force: true }))
+  await writeFile(squatter, "a file, not a directory\n")
+  const outcome = await vaultAt(root).migrate()
+  assert.ok(outcome.kind === "refused", `expected refused, got: ${renderMigration(outcome).join(" | ")}`)
+  assert.match(outcome.message, /\.new/)
+  // The file is named, not removed; the vault is untouched.
+  assert.equal(await readFile(squatter, "utf8"), "a file, not a directory\n")
+  assert.deepEqual((await readdir(root)).sort(), V1_LAYOUT)
+})
+
+test("a directory the mount refuses to walk is a refused outcome with the path", async (t) => {
+  if (typeof process.geteuid === "function" && process.geteuid() === 0) {
+    t.skip("root reads through any permission bits; the refusal needs a real DAC block")
+  }
+  const root = await v1(t)
+  const locked = join(root, "_global", "memory")
+  await chmod(locked, 0o000)
+  try {
+    const outcome = await vaultAt(root).migrate()
+    assert.ok(outcome.kind === "refused", `expected refused, got: ${renderMigration(outcome).join(" | ")}`)
+    assert.match(outcome.message, /memory/)
+  } finally {
+    // The fixture's cleanup walks the tree; restore before any hook runs.
+    await chmod(locked, 0o755)
+  }
 })
 
 test("a migration swaps the vault in place: the backup sits beside, the tools read the new layout", async (t) => {
@@ -655,6 +743,26 @@ test("a source that changes under the run is treated the same way", async (t) =>
   assert.equal(outcome.hash.after, "after")
   assert.equal(await readdir(`${root}.new`).then(() => "present", () => "absent"), "absent")
   assert.deepEqual((await readdir(root)).sort(), V1_LAYOUT)
+})
+
+test("verify compares the carried header fields against the plan", async (t) => {
+  const { plan, dest } = await built(t)
+  const todo = join(dest, "global", "gh-token-rotation.md")
+  const original = await readFile(todo, "utf8")
+  await writeFile(todo, original.replace("expires: 2027-03-12", "expires: 2027-04-12"))
+  const result = await verifyPlan(plan, dest)
+  assert.ok(
+    result.mismatches.some((mismatch) => /header expires "2027-04-12" does not match the plan \("2027-03-12"\)/.test(mismatch)),
+    JSON.stringify(result.mismatches),
+  )
+  await writeFile(todo, original.replace("source: ses_abc123", "source: ses_other"))
+  const again = await verifyPlan(plan, dest)
+  assert.ok(
+    again.mismatches.some((mismatch) => /header source "ses_other" does not match the plan \("ses_abc123"\)/.test(mismatch)),
+    JSON.stringify(again.mismatches),
+  )
+  await writeFile(todo, original)
+  assert.deepEqual((await verifyPlan(plan, dest)).mismatches, [])
 })
 
 test("the CLI dry-run reports and exits by the result; verify wires through", async (t) => {

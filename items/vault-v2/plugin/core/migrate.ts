@@ -13,9 +13,14 @@
  * runs the whole pass under the root's lock — state, build, verify and swap
  * together — and this module takes no locks of its own: the caller brings
  * them.
+ *
+ * Refusals and read errors return as `refused` outcomes, never as throws —
+ * the one exception is a swap that tore the vault and could not roll back:
+ * `MigrationTorn`, because a refused outcome would promise "nothing was
+ * written", and that state is exactly the promise broken.
  */
 
-import { copyFile, mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises"
+import { copyFile, lstat, mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises"
 import { createHash } from "node:crypto"
 import { homedir } from "node:os"
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path"
@@ -45,6 +50,22 @@ export class MigrationRefusal extends Error {
     super(message)
     this.name = "MigrationRefusal"
   }
+}
+
+/** The swap died between its renames and the rollback could not put the old
+ * layout back: the old tree sits in the backup while the vault path holds
+ * nothing. Thrown, not returned — a `refused` outcome would say "nothing
+ * was written", and this state breaks that promise. */
+export class MigrationTorn extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = "MigrationTorn"
+  }
+}
+
+/** An error's text, whatever the throw was. */
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
 }
 
 export interface Problem {
@@ -202,7 +223,13 @@ async function scanPocket(plan: Plan, path: string, source: string): Promise<voi
     const where = `${source}/${entry.name}`
     if (entry.isDirectory()) {
       if (!isKind(entry.name)) {
-        plan.problems.push({ where, what: "unknown subdirectory in the pocket" })
+        plan.problems.push({
+          where,
+          what:
+            entry.name === "members"
+              ? "a members directory — the second working copy's layout (members/<copy>), which the migration does not carry"
+              : "unknown subdirectory in the pocket",
+        })
         continue
       }
       pocket.dirs.add(entry.name)
@@ -228,7 +255,15 @@ async function scanTopics(plan: Plan, pocket: PocketPlan, subdir: Kind, dir: str
   for (const entry of await readdir(dir, { withFileTypes: true })) {
     const where = `${pocket.source}/${subdir}/${entry.name}`
     if (!entry.isFile() || !entry.name.endsWith(".md")) {
-      plan.problems.push({ where, what: entry.isDirectory() ? "a subdirectory among the topics" : "not a topic file" })
+      plan.problems.push({
+        where,
+        what:
+          entry.isDirectory() && entry.name === "areas"
+            ? "an areas directory — the monorepo layout (docs/areas/<name>), which the migration does not carry"
+            : entry.isDirectory()
+              ? "a subdirectory among the topics"
+              : "not a topic file",
+      })
       continue
     }
     const topic = entry.name.slice(0, -3)
@@ -557,6 +592,8 @@ export async function verifyPlan(plan: Plan, destination: string): Promise<Verif
   }
   // Bodies byte for byte, through the views the listing already parsed —
   // a planned topic absent from the build is named by the file-set check.
+  // The header fields the build carried over are checked against the plan
+  // as well: a rewritten `expires` must not pass as a matching body.
   for (const pocket of plan.pockets) {
     const view = views.get(pocket.name) ?? []
     for (const topic of pocket.topics) {
@@ -565,6 +602,20 @@ export async function verifyPlan(plan: Plan, destination: string): Promise<Verif
       if (built.doc.headerProblem !== null) {
         result.mismatches.push(`${pocket.name}/${topic.topic}: a header the core cannot read: ${built.doc.headerProblem}`)
         continue
+      }
+      const fields: Array<[string, string | undefined, string | undefined]> = [
+        ["scope", built.doc.header ? getHeader(built.doc.header, "scope") : undefined, pocket.name],
+        ["topic", built.doc.header ? getHeader(built.doc.header, "topic") : undefined, topic.topic],
+        ["kind", built.kind, topic.subdir],
+        ["expires", built.expires, topic.expires],
+        ["source", built.source, topic.source],
+      ]
+      for (const [key, carried, planned] of fields) {
+        if (carried !== planned) {
+          result.mismatches.push(
+            `${pocket.name}/${topic.topic}: header ${key} ${JSON.stringify(carried ?? null)} does not match the plan (${JSON.stringify(planned ?? null)})`,
+          )
+        }
       }
       if (built.doc.body !== topic.body) {
         result.mismatches.push(`${pocket.name}/${topic.topic}: the body does not match the plan byte for byte`)
@@ -639,10 +690,11 @@ async function collectFiles(root: string, into: Set<string>): Promise<void> {
 /**
  * Moves the built tree into place: the old root steps aside as the backup,
  * the build takes its path. A failed second rename is reversed — the vault
- * keeps its old path and its old content whatever happens. Between the two
- * renames the vault path briefly holds nothing; lockless readers can see
- * that gap. Pure: the renames are injected, so a test can run it against a
- * table.
+ * keeps its old path and its old content whatever happens; a rollback that
+ * also fails is `MigrationTorn`, the one state neither this module nor any
+ * code can repair. Between the two renames the vault path briefly holds
+ * nothing; lockless readers can see that gap. Pure: the renames are
+ * injected, so a test can run it against a table.
  */
 export async function swapMigration(
   root: string,
@@ -653,7 +705,15 @@ export async function swapMigration(
   try {
     await rename(`${root}.new`, root)
   } catch (error) {
-    await rename(backup, root)
+    try {
+      await rename(backup, root)
+    } catch (rollback) {
+      throw new MigrationTorn(
+        `the swap failed (${errorText(error)}) and its rollback failed too (${errorText(rollback)}): ` +
+          `the old layout sits at ${backup} while the vault path ${root} holds nothing — the vault is torn; ` +
+          `rename the backup back to ${root} by hand, then remove the verified build still sitting at ${root}.new`,
+      )
+    }
     throw error
   }
 }
@@ -703,10 +763,12 @@ function migrateRefusal(read: FormatRead): string {
  * crashed run left behind, build beside the vault, verify the build, hash
  * the source again, and swap. A verify failure or a changed hash discards
  * the build and leaves the vault untouched; a foreign tree at the build
- * path and a backup left by an earlier run today refuse as outcomes,
- * nothing throws at the caller. A dry run removes nothing: it names what
- * it found. The caller holds the root's lock for the whole pass; the state
- * here is read under it.
+ * path, a backup left by an earlier run today, and every read error the
+ * pass hits refuse as outcomes. The one throw that escapes is a torn swap
+ * the rollback could not repair — `MigrationTorn`, which the caller
+ * renders as text. A dry run removes nothing: it names what it found. The
+ * caller holds the root's lock for the whole pass; the state here is read
+ * under it.
  *
  * `hash` and `verify` are seams a test drives: a table can force the
  * discard path that production never reaches honestly. Production callers
@@ -728,59 +790,89 @@ export async function runMigration(
     return { kind: "refused", root: resolve(root), state: state.state, message: migrateRefusal(state) }
   }
   const at = resolve(root)
-  const build = `${at}.new`
-  const before = await hashTreeOf(root)
-  const plan = await scanSource(root, options.day)
-  plan.files = before.files
-  const after = () => hashTreeOf(root).then(({ digest }) => ({ before: before.digest, after: digest }))
-  if (plan.problems.length > 0) return { kind: "stopped", plan, hash: await after() }
-  // The build path is inspected before the dry exit: on a clean scan a
-  // foreign tree refuses both dry and real runs, a half-built one is named
-  // on dry and removed on a real run. A stopped run never reaches here.
-  const stuck = await inspectStuck(build)
-  if (stuck === "foreign") {
-    return {
-      kind: "refused",
-      root: at,
-      message: `${build} exists and carries no migration build marker; the run removes only its own half-built trees — remove it by hand if it is yours`,
-    }
-  }
-  if (options.dry) {
-    return {
-      kind: "dry",
-      plan,
-      hash: await after(),
-      note: stuck === "own" ? `a half-built tree sits at ${build}; a real run removes it` : undefined,
-    }
-  }
-  if (stuck === "own") await rm(build, { recursive: true, force: true })
-  const backup = `${at}.prev-${plan.day}`
-  const occupied = await stat(backup).then(
-    () => true,
+  // A symlink at the vault path would be renamed as the link itself: the
+  // swap would quietly move the vault out of the directory it points at.
+  // Refuse before anything runs, naming the real directory.
+  const linked = await lstat(root).then(
+    (info) => info.isSymbolicLink(),
     () => false,
   )
-  if (occupied) {
+  if (linked) {
+    const real = await realpath(root).catch(() => "its target")
     return {
       kind: "refused",
       root: at,
-      message: `${backup} is still there — an earlier run today left its backup; delete or move it by hand, then run again`,
+      state: state.state,
+      message: `${root} is a symlink to ${real}; the swap renames the link, and the vault would move out of ${real} — migrate ${real} itself`,
     }
   }
-  await buildMigration(plan, build)
-  const verified = await verifyPlanOf(plan, build)
-  const hash = await after()
-  const reason =
-    before.digest !== hash.after
-      ? "the source changed while the migration ran; the build is discarded"
-      : verified.mismatches.length > 0
-        ? `the built vault failed its verify (${plural(verified.mismatches.length)}); the build is discarded`
-        : null
-  if (reason !== null) {
-    await rm(build, { recursive: true, force: true })
-    return { kind: "aborted", plan, hash, reason }
+  const build = `${at}.new`
+  // From the first hash to the swap every throw — a file squatting on the
+  // build path, a directory the mount refuses to walk — comes back as a
+  // refused outcome with the path and the reason, the way the tool's
+  // description promises; the build, once taken, is cleaned up first.
+  let built = false
+  try {
+    const before = await hashTreeOf(root)
+    const plan = await scanSource(root, options.day)
+    plan.files = before.files
+    const after = () => hashTreeOf(root).then(({ digest }) => ({ before: before.digest, after: digest }))
+    if (plan.problems.length > 0) return { kind: "stopped", plan, hash: await after() }
+    // The build path is inspected before the dry exit: on a clean scan a
+    // foreign tree refuses both dry and real runs, a half-built one is named
+    // on dry and removed on a real run. A stopped run never reaches here.
+    const stuck = await inspectStuck(build)
+    if (stuck === "foreign") {
+      return {
+        kind: "refused",
+        root: at,
+        message: `${build} exists and carries no migration build marker; the run removes only its own half-built trees — remove it by hand if it is yours`,
+      }
+    }
+    if (options.dry) {
+      return {
+        kind: "dry",
+        plan,
+        hash: await after(),
+        note: stuck === "own" ? `a half-built tree sits at ${build}; a real run removes it` : undefined,
+      }
+    }
+    if (stuck === "own") await rm(build, { recursive: true, force: true })
+    const backup = `${at}.prev-${plan.day}`
+    const occupied = await stat(backup).then(
+      () => true,
+      () => false,
+    )
+    if (occupied) {
+      return {
+        kind: "refused",
+        root: at,
+        message: `${backup} is still there — an earlier run today left its backup; delete or move it by hand, then run again`,
+      }
+    }
+    await buildMigration(plan, build)
+    built = true
+    const verified = await verifyPlanOf(plan, build)
+    const hash = await after()
+    const reason =
+      before.digest !== hash.after
+        ? "the source changed while the migration ran; the build is discarded"
+        : verified.mismatches.length > 0
+          ? `the built vault failed its verify (${plural(verified.mismatches.length)}); the build is discarded`
+          : null
+    if (reason !== null) {
+      await rm(build, { recursive: true, force: true })
+      return { kind: "aborted", plan, hash, reason }
+    }
+    await swapMigration(at, backup, rename)
+    return { kind: "migrated", plan, hash, backup, verify: verified }
+  } catch (error) {
+    // A torn vault is thrown past the catch: the refused rendering would
+    // promise "nothing was written", and this state breaks that promise.
+    if (error instanceof MigrationTorn) throw error
+    if (built) await rm(build, { recursive: true, force: true }).catch(() => {})
+    return { kind: "refused", root: at, state: state.state, message: `${at}: ${errorText(error)}` }
   }
-  await swapMigration(at, backup, rename)
-  return { kind: "migrated", plan, hash, backup, verify: verified }
 }
 
 /** What sits at the build path: nothing, a tree this module's build marked

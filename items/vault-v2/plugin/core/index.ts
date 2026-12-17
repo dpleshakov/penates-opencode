@@ -41,6 +41,7 @@ export {
 export type { MigrateOutcome, Plan, SourceHash, VerifyResult } from "./migrate.ts"
 export {
   MigrationRefusal,
+  MigrationTorn,
   buildMigration,
   hashTree,
   renderMigration,

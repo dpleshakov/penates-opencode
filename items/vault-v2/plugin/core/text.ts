@@ -21,6 +21,16 @@ export function isStatus(value: unknown): value is Status {
 }
 
 const NAME_MAX = 128
+/**
+ * The byte ceiling one name must clear with room to spare: the filesystem's
+ * 255-byte component ceiling minus the longest tail a name grows — the
+ * file lock's move-aside name in fs.ts (`<name>.md.lock.<pid>.<12
+ * hex>.release`, 37 bytes over a topic). A name that passes here never
+ * dies later on a bare ENAMETOOLONG, with the pocket directory already
+ * created — nor leaves a lock file that can no longer be renamed aside,
+ * which no waiter could ever break.
+ */
+const NAME_MAX_BYTES = 218
 const NAME_RE = /^[\p{L}\p{N}_.-]+$/u
 
 /**
@@ -33,6 +43,7 @@ const NAME_RE = /^[\p{L}\p{N}_.-]+$/u
 export function nameProblem(name: string): string | null {
   if (name.length === 0) return "the name is empty"
   if (name.length > NAME_MAX) return `the name is longer than ${NAME_MAX} characters`
+  if (Buffer.byteLength(name, "utf8") > NAME_MAX_BYTES) return `the name is longer than ${NAME_MAX_BYTES} bytes in UTF-8`
   if (!NAME_RE.test(name)) return "only letters, digits, `.`, `-` and `_` are allowed"
   if (name.startsWith("_")) return "a leading underscore is reserved"
   if (/^\.+$/.test(name)) return "the name is dots only"
@@ -101,6 +112,22 @@ const SECRET_RULES: readonly SecretRule[] = [
       /\b(?:api[_-]?key|secret|access[_-]?key|secret[_-]?key|token|password|passwd|pwd|authorization|bearer|cookies?|credentials?|client[_-]?secret|private[_-]?key|refresh[_-]?token)\s*[:=]\s*["']?(?=[^\s"'`,;){]*[0-9])[^\s"'`,;){]{8,}/i,
   },
   { name: "bearer value", pattern: /\bBearer\s+[A-Za-z0-9._~+/=-]{20,}/i },
+  {
+    // A URI with userinfo carries the password in the address —
+    // `postgres://app:pass@host/db`. The scheme names the service; the
+    // part between `://` and the `@` is the credential. A port after the
+    // host (`example.com:8080`) has no `@` and stays quiet.
+    name: "url userinfo",
+    pattern: /\b[a-zA-Z][\w+.-]*:\/\/[^\s/:@]+:[^\s/@]+@/,
+  },
+  {
+    // The value after `Basic ` is base64 of user:password. Real base64
+    // mixes letter cases for almost any input, so a plain word after the
+    // scheme — "Basic authentication" in prose — stays quiet.
+    name: "basic auth value",
+    pattern:
+      /\b[Aa]uthorization\s*:\s*[Bb]asic\s+(?=[A-Za-z0-9+/_=-]{8})(?=[A-Za-z0-9+/_=-]*[A-Z])(?=[A-Za-z0-9+/_=-]*[a-z])[A-Za-z0-9+/_=-]{8,}/,
+  },
   {
     // A long run of key characters mixing upper case, lower case and a
     // digit. Plain hex and long identifiers are excluded by those three
