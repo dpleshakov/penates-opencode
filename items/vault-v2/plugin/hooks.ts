@@ -129,11 +129,12 @@ export function noteToolCall(state: SessionState, tool: string): void {
   else if (tool === SHELL_TOOL) state.shells++
 }
 
-/** The known blocked formats that silence the archive nudge: the session
- * froze on the notice and must not be told to write into a vault every
- * tool refuses. An unknown state does not silence — the write's own
- * refusal says what is wrong. */
-export const SILENCED_FORMATS: ReadonlySet<FormatState> = new Set<FormatState>(["legacy", "older", "newer", "torn"])
+/** The locked formats that silence the archive nudge: every state but
+ * `fresh` and `current`. The session froze on the notice and must not be
+ * told to write into a vault every tool refuses — an unknown root is
+ * locked the same way. A format never read (undefined) does not silence:
+ * the write's own refusal says what is wrong. */
+export const SILENCED_FORMATS: ReadonlySet<FormatState> = new Set<FormatState>(["legacy", "older", "newer", "unknown", "torn"])
 
 /** Whether the session gets its one nudge: a conversation of its own, real
  * work behind it, nothing written to the vault, not nudged before — and a

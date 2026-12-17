@@ -120,14 +120,13 @@ test("the nudge decision: one per session, only after real work, only unwritten,
   assert.equal(shouldNudge(wrote), false)
   const nudged = { ...oneEdit, nudged: true }
   assert.equal(shouldNudge(nudged), false)
-  // A known blocked format silences the nudge: it must not tell the agent
-  // to write what every tool refuses. An unknown one does not — the
-  // write's own refusal says what is wrong.
+  // A locked format silences the nudge — unknown included: it is a known
+  // state, and every tool refuses on it. Only fresh, current and a format
+  // never read keep the nudge.
   for (const format of SILENCED_FORMATS) {
     assert.equal(shouldNudge({ ...oneEdit, format }), false, format)
   }
-  assert.deepEqual([...SILENCED_FORMATS].sort(), ["legacy", "newer", "older", "torn"])
-  assert.equal(shouldNudge({ ...oneEdit, format: "unknown" }), true)
+  assert.deepEqual([...SILENCED_FORMATS].sort(), ["legacy", "newer", "older", "torn", "unknown"])
   assert.equal(shouldNudge({ ...oneEdit, format: "current" }), true)
   assert.equal(shouldNudge({ ...oneEdit, format: "fresh" }), true)
 })
