@@ -141,6 +141,15 @@ export async function isDirectory(path: string): Promise<boolean> {
   }
 }
 
+/** The path's existence as a file, not a directory; false on any error. */
+export async function isFile(path: string): Promise<boolean> {
+  try {
+    return (await stat(path)).isFile()
+  } catch {
+    return false
+  }
+}
+
 export async function ensureDirectory(path: string): Promise<void> {
   await mkdir(path, { recursive: true })
 }

@@ -72,7 +72,7 @@ export function stampMillis(date: string, time?: string): number | null {
 }
 
 /** `YYYY-MM-DD HH:MM`, local — the shape a stamp line carries. */
-export function formatStamp(ms: number): string {
+export function formatStampTime(ms: number): string {
   const at = new Date(ms)
   const pad = (value: number) => String(value).padStart(2, "0")
   return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} ${pad(at.getHours())}:${pad(at.getMinutes())}`
@@ -168,7 +168,7 @@ export interface DreamProgram {
 function sessionLine(row: SessionRow, kind: "archived" | "updated", ms: number): string {
   const title = row.title?.trim() ? `"${row.title.trim()}"` : "(untitled)"
   const where = row.directory === undefined ? "" : `  ${row.directory}`
-  return `  - ${kind} ${formatStamp(ms)}  ${row.id}  ${title}${where}`
+  return `  - ${kind} ${formatStampTime(ms)}  ${row.id}  ${title}${where}`
 }
 
 /**
@@ -190,7 +190,7 @@ export function renderDreamProgram(program: DreamProgram): string {
   if (program.last === null) {
     lines.push("last dream: never — the first dream covers everything on record")
   } else {
-    lines.push(`last dream: ${formatStamp(program.last.ms)} — ${program.last.stamp.summary}`)
+    lines.push(`last dream: ${formatStampTime(program.last.ms)} — ${program.last.stamp.summary}`)
   }
   const { closed, open } = program.selection
   if (closed.length > 0) {

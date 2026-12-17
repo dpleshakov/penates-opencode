@@ -1,8 +1,9 @@
 /**
  * The vault: the agent's own memory, one directory per pocket, one file per
  * topic. This is the whole mechanics — pockets, headers, entries, views,
- * search, the pocket hint, the dream log and the review — and imports
- * nothing from the plugin SDK; the adapter in the plugin's entry file does.
+ * search, the pocket hint, the dream log, the review and the format stamp —
+ * and imports nothing from the plugin SDK; the adapter in the plugin's entry
+ * file does.
  */
 
 import { readdir } from "node:fs/promises"
@@ -33,6 +34,14 @@ import {
   type DreamTopicRef,
   type SessionRow,
 } from "./dream.ts"
+import {
+  formatMessage,
+  formatNotice,
+  readFormatState,
+  writeFormatStamp,
+  type FormatRead,
+  type FormatState,
+} from "./format.ts"
 import { detectWsl, folderRoot, gitRemote, gitRoot } from "./git.ts"
 import {
   POCKET_META_FILE,
@@ -83,6 +92,7 @@ export type VaultErrorCode =
   | "child-session"
   | "malformed-header"
   | "malformed-metadata"
+  | "vault-format"
 
 /** A refusal the agent can act on: the message says what to change. */
 export class VaultError extends Error {
@@ -201,6 +211,24 @@ export class Vault {
       .sort()
   }
 
+  /** The vault's format state, read raw — deciding on it is the caller's
+   * job; nothing here refuses. */
+  async format(): Promise<FormatState> {
+    return (await readFormatState(this.root)).state
+  }
+
+  /** Reads the format and refuses every state but `fresh` and `current`: a
+   * vault whose layout this plugin cannot write is locked to the tools until
+   * the user moves it. Returns the read, so a caller on a fresh root knows
+   * it owes the stamp. */
+  private async requireFormat(): Promise<FormatRead> {
+    const read = await readFormatState(this.root)
+    if (read.state !== "fresh" && read.state !== "current") {
+      throw new VaultError("vault-format", formatMessage(read))
+    }
+    return read
+  }
+
   /** The pocket a directory most likely belongs to, by the roots the pocket
    * was written from — the git checkout, or the folder itself outside git;
    * null when nothing was written from there yet. */
@@ -216,8 +244,14 @@ export class Vault {
 
   /** The start view: the pockets, an optional hint, and the `global` pocket
    * as one line per topic — a contents list; the entries stay in the full
-   * view, `vault.read("global")`. */
+   * view, `vault.read("global")`. On any state but `fresh` and `current`
+   * the pockets give way to the format notice: a locked vault is announced,
+   * not browsed. */
   async startView(options: StartViewOptions = {}): Promise<string> {
+    const format = await readFormatState(this.root)
+    if (format.state !== "fresh" && format.state !== "current") {
+      return [`# Vault (${this.root})`, "", formatNotice(format)].join("\n")
+    }
     const pockets = await this.listPockets()
     const hint = options.directory ? await this.hint(options.directory) : null
     const global = pockets.includes("global") ? await this.readTopics("global") : []
@@ -228,6 +262,7 @@ export class Vault {
 
   /** The view of one pocket: every topic with its summary and recent entries. */
   async pocketView(pocket: string, options: ViewOptions = {}): Promise<string> {
+    await this.requireFormat()
     await this.requirePocket(pocket)
     const text = this.renderPocket(pocket, await this.readTopics(pocket), options)
     return limitLines(text, options.maxLines ?? POCKET_VIEW_LINES, (hidden) => fullViewNote(pocket, hidden))
@@ -241,6 +276,7 @@ export class Vault {
 
   /** Text search over every pocket; hits carry their pocket and topic. */
   async search(query: string, options: SearchOptions = {}): Promise<SearchResults> {
+    await this.requireFormat()
     const topics: TopicInfo[] = []
     for (const pocket of await this.listPockets()) topics.push(...(await this.readTopics(pocket)))
     return searchTopics(topics, query, options.limit ?? SEARCH_LIMIT)
@@ -250,6 +286,7 @@ export class Vault {
    * files that disagree with their representation, views over the ceilings.
    * Reads only — nothing is written, nothing is decided. */
   async review(): Promise<ReviewFinding[]> {
+    await this.requireFormat()
     return reviewFindings({ root: this.root, pockets: await this.pocketBundles(), today: this.today() })
   }
 
@@ -273,6 +310,7 @@ export class Vault {
    * dream never lists itself or its predecessors. The summary is flattened
    * to one line: the log is read line by line, by the next dreams. */
   async dream(input: { done: string; source?: string }): Promise<{ path: string; line: string }> {
+    const fresh = (await this.requireFormat()).state === "fresh"
     const done = typeof input.done === "string" ? input.done.replace(/\s+/g, " ").trim() : ""
     if (done === "") throw new VaultError("invalid-input", "done is missing: stamp the dream with one line on what it did")
     const path = join(this.root, DREAMS_FILE)
@@ -285,6 +323,9 @@ export class Vault {
     }
     const line = serializeStamp(stamp)
     await ensureDirectory(this.root)
+    // A root the first dream creates is stamped as it comes into being, so
+    // it never sits populated and unstamped — that reads as unknown.
+    if (fresh) await writeFormatStamp(this.root)
     await exclusive(path, () =>
       withLock(
         path,
@@ -304,6 +345,7 @@ export class Vault {
    * the review findings. The rows come from the adapter's native listing;
    * everything here reads the vault read-only, once. */
   async dreamProgram(input: { rows: readonly SessionRow[]; caller?: string }): Promise<string> {
+    await this.requireFormat()
     const stamps = parseDreamStamps((await readText(join(this.root, DREAMS_FILE))) ?? "")
     const last = lastDream(stamps)
     const exclude = dreamSourceIds(stamps)
@@ -367,9 +409,17 @@ export class Vault {
     const pocketDir = this.pocketDir(input.pocket)
     const path = this.topicPath(input.pocket, input.topic)
     const pocketCreated = await exclusive(pocketDir, async () => {
+      // The gate sits inside the queue: concurrent writes keep their call
+      // order, and a blocked vault refuses without ever touching a file.
+      const fresh = (await this.requireFormat()).state === "fresh"
       if (await isDirectory(pocketDir)) return false
       if (input.create !== true) throw await this.unknownPocket(input.pocket)
       if (needsExpiry) throw new VaultError("invalid-expires", "a todo needs expires: the day it dies unless renewed")
+      // The root is raised and stamped before the pocket lands in it: any
+      // failure along the way leaves a root that is fresh or current, never
+      // a populated one the tools would call unknown.
+      await ensureDirectory(this.root)
+      if (fresh) await writeFormatStamp(this.root)
       await ensureDirectory(pocketDir)
       return true
     })

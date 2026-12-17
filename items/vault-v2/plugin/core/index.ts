@@ -16,7 +16,7 @@ export {
   DREAMS_FILE,
   DREAM_LOG_TEMPLATE,
   dreamSourceIds,
-  formatStamp,
+  formatStampTime,
   lastDream,
   parseDreamStamps,
   renderDreamProgram,
@@ -26,6 +26,18 @@ export {
   stampTime,
 } from "./dream.ts"
 export type { LockOptions } from "./fs.ts"
+export type { FormatRead, FormatState } from "./format.ts"
+export {
+  VAULT_FORMAT,
+  FORMAT_FILE,
+  classifyFormat,
+  formatMessage,
+  formatNotice,
+  parseFormatStamp,
+  readFormatState,
+  serializeFormatStamp,
+  writeFormatStamp,
+} from "./format.ts"
 export { canon, detectWsl, gitRoot } from "./git.ts"
 export type { PocketHint } from "./pocket.ts"
 export type { ReviewFinding, ReviewInput, ReviewPocket, ReviewCode } from "./review.ts"

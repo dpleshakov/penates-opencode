@@ -4,7 +4,7 @@ import { join } from "node:path"
 import { test } from "node:test"
 
 import { Vault, VaultError, type WriteInput } from "../core/index.ts"
-import { fixture, refusal } from "./helpers.ts"
+import { fixture, refusal, stampRoot } from "./helpers.ts"
 
 /** A write to a pocket that must already exist. */
 const entry: WriteInput = { pocket: "p", topic: "t", kind: "memory", text: "x" }
@@ -275,6 +275,7 @@ test("the header roundtrips through the tool after a hand edit", async (t) => {
 test("a header the tool cannot edit refuses the write and leaves the file alone", async (t) => {
   const { root, vault } = await fixture(t)
   const path = join(root, "p", "t.md")
+  await stampRoot(root)
   for (const text of ["---\nkind: memory\n\nno closing delimiter\n", "---\nsummary: |\n  block\n---\nbody\n"]) {
     await mkdir(join(root, "p"), { recursive: true })
     await writeFile(path, text)
@@ -288,6 +289,7 @@ test("a file without a header is adopted: the tool fills its own keys and invent
   const path = join(root, "p", "legacy.md")
   await mkdir(join(root, "p"), { recursive: true })
   await writeFile(path, "# Legacy\n\nProse only.\n")
+  await stampRoot(root)
   const result = await vault.write({ ...entry, topic: "legacy", kind: "docs", text: "appended", source: "ses_9" })
   assert.equal(result.created, false)
   assert.equal(result.pocketCreated, false)

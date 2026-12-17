@@ -4,7 +4,7 @@ import { join } from "node:path"
 import { test } from "node:test"
 
 import { POCKET_VIEW_LINES, START_VIEW_LINES, Vault, renderSearch, renderStartView, type WriteInput } from "../core/index.ts"
-import { fixture, refusal } from "./helpers.ts"
+import { fixture, refusal, stampRoot } from "./helpers.ts"
 
 const entry: WriteInput = { pocket: "p", topic: "t", kind: "memory", text: "x", create: true }
 
@@ -87,6 +87,7 @@ test("an empty vault still renders a start view", async (t) => {
     [`# Vault (${root})`, "pockets: none yet", "", `## pocket "global" (${join(root, "global")}) — no topics yet`].join("\n"),
   )
   await mkdir(join(root, "global"))
+  await stampRoot(root)
   assert.match(await vault.startView(), /^pockets: global$/m)
   assert.equal(await vault.pocketView("global"), `## pocket "global" (${join(root, "global")}) — no topics yet`)
 })
@@ -133,6 +134,7 @@ test("a hand-named topic file is seen even when its name is one the tool refuses
   const { root, vault } = await fixture(t)
   await mkdir(join(root, "p"), { recursive: true })
   await writeFile(join(root, "p", "my notes.md"), "---\nkind: docs\n---\n\n# Notes\n\nHand writing.\n")
+  await stampRoot(root)
   const [topic] = await vault.listTopics("p")
   assert.equal(topic.topic, "my notes")
   assert.equal(topic.kind, "docs")

@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url"
 import { Vault } from "../core/index.ts"
 import { formatDate } from "../core/text.ts"
 import { MigrationRefusal, hashTree, scanSource, verifyMigration, writeMigration } from "../../migrate.ts"
+import { stampRoot } from "./helpers.ts"
 
 const run = promisify(execFile)
 const migratePath = fileURLToPath(new URL("../../migrate.ts", import.meta.url))
@@ -181,6 +182,9 @@ test("the write produces a vault the tools read back, and the source stays untou
   const meta = JSON.parse(await readFile(join(dest, "penates", "_pocket.json"), "utf8"))
   assert.deepEqual(meta, { remote: "github.com/me/penates", roots: { [seeded]: { count: 1, last: "2026-12-16" } } })
 
+  // Until the migration stamps what it builds (task 10), stamp by hand so
+  // the tools read the destination at all.
+  await stampRoot(dest)
   const vault = new Vault({ root: dest, wsl: false })
   const view = await vault.pocketView("global")
   assert.match(view, /- wsl-node \(memory\) — native node first on PATH/)

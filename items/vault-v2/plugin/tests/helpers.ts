@@ -1,10 +1,10 @@
 import assert from "node:assert/strict"
-import { mkdtemp, rm } from "node:fs/promises"
+import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { TestContext } from "node:test"
 
-import { Vault, VaultError, type LockOptions, type VaultErrorCode } from "../core/index.ts"
+import { FORMAT_FILE, serializeFormatStamp, Vault, VaultError, type LockOptions, type VaultErrorCode } from "../core/index.ts"
 
 export interface Fixture {
   root: string
@@ -26,6 +26,12 @@ export async function fixture(t: TestContext, options: FixtureOptions = {}): Pro
   let now = day("2026-12-14")
   const vault = new Vault({ root, now: () => now, wsl: options.wsl ?? false, lock: options.lock })
   return { root, vault, setDay: (iso) => (now = day(iso)) }
+}
+
+/** Stamps a hand-assembled root as the current format — what the first
+ * write would have done on its own. */
+export async function stampRoot(root: string): Promise<void> {
+  await writeFile(join(root, FORMAT_FILE), serializeFormatStamp())
 }
 
 /** Local noon on the date: no timezone edge at midnight. */

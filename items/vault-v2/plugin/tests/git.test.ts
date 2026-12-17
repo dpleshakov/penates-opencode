@@ -7,7 +7,7 @@ import { promisify } from "node:util"
 
 import { Vault, canon, gitRoot, type WriteInput } from "../core/index.ts"
 import { normalizeRemote } from "../core/git.ts"
-import { fixture } from "./helpers.ts"
+import { fixture, stampRoot } from "./helpers.ts"
 
 const run = promisify(execFile)
 const options = { home: "/home/u", wsl: false }
@@ -76,6 +76,7 @@ test("the hint follows the root the pocket was written from on the most days", {
   const b = await repo(join(root, "b"))
   const plain = join(root, "plain")
   await mkdir(plain)
+  await stampRoot(root) // the repos fill the root by hand; a first write would have stamped it
   const toX: WriteInput = { pocket: "x", topic: "t", kind: "memory", text: "x", create: true }
   const toY: WriteInput = { pocket: "y", topic: "t", kind: "memory", text: "y", create: true }
   assert.equal(await vault.hint(a), null)
@@ -118,6 +119,7 @@ test("the hint follows the root the pocket was written from on the most days", {
 test("an unreadable pocket record warns and does not stop the entry", { skip }, async (t) => {
   const { root, vault } = await fixture(t)
   const a = await repo(join(root, "a"))
+  await stampRoot(root) // the repo fills the root by hand; a first write would have stamped it
   await vault.write({ pocket: "x", topic: "t", kind: "memory", text: "one", create: true, directory: a })
   assert.deepEqual(await vault.hint(a), { pocket: "x", weight: 1 })
   const record = join(root, "x", "_pocket.json")
@@ -152,6 +154,7 @@ test("the remote lands in the pocket record; folders outside git are hinted by t
   await run("git", ["-C", a, "remote", "add", "origin", "git@github.com:u/r.git"])
   const plain = join(root, "plain")
   await mkdir(plain)
+  await stampRoot(root) // the repo fills the root by hand; a first write would have stamped it
   const toX: WriteInput = { pocket: "x", topic: "t", kind: "memory", text: "one", create: true }
 
   await vault.write({ ...toX, directory: a })
