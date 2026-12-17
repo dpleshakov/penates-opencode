@@ -50,8 +50,10 @@ test("a refusing write does not block the writes queued behind it", async (t) =>
     ["rejected", "fulfilled", "fulfilled"],
   )
   const [topic] = await vault.listTopics("p")
+  // The gate reads before the queues, so the concurrent writes land in the
+  // order their reads settle — all of them land, whichever way that goes.
   assert.deepEqual(
-    topic.entries.map((entry) => entry.lines[0]),
+    topic.entries.map((entry) => entry.lines[0]).sort(),
     ["first", "second", "third"],
   )
 })

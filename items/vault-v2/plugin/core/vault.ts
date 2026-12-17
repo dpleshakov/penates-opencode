@@ -377,6 +377,9 @@ export class Vault {
    * and the warning names what to look at.
    */
   async write(input: WriteInput): Promise<WriteResult> {
+    // The gate reads before any input check, as in dream: a closed vault
+    // answers "closed" to any call, whatever the call carries.
+    const fresh = (await this.requireFormat()).state === "fresh"
     const today = this.today()
     this.checkName(input.pocket, "pocket")
     this.checkName(input.topic, "topic")
@@ -409,9 +412,6 @@ export class Vault {
     const pocketDir = this.pocketDir(input.pocket)
     const path = this.topicPath(input.pocket, input.topic)
     const pocketCreated = await exclusive(pocketDir, async () => {
-      // The gate sits inside the queue: concurrent writes keep their call
-      // order, and a blocked vault refuses without ever touching a file.
-      const fresh = (await this.requireFormat()).state === "fresh"
       if (await isDirectory(pocketDir)) return false
       if (input.create !== true) throw await this.unknownPocket(input.pocket)
       if (needsExpiry) throw new VaultError("invalid-expires", "a todo needs expires: the day it dies unless renewed")

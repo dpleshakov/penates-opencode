@@ -41,9 +41,12 @@ test("the stamp serializes to one hand-editable line and parses back", () => {
   }
 })
 
-test("six states: empty wins, a readable stamp beats the signs, unreadable is unknown", () => {
+test("six states: a readable stamp decides first, empty is fresh only without one, unreadable is unknown", () => {
   assert.deepEqual(classifyFormat(null, false, false), { state: "fresh", format: null })
-  assert.deepEqual(classifyFormat(serializeFormatStamp(), true, false), { state: "fresh", format: null })
+  assert.deepEqual(classifyFormat(null, true, false), { state: "fresh", format: null })
+  assert.deepEqual(classifyFormat(serializeFormatStamp(), true, false), { state: "current", format: VAULT_FORMAT })
+  assert.deepEqual(classifyFormat(serializeFormatStamp(2), false, false), { state: "newer", format: 2 })
+  assert.deepEqual(classifyFormat("garbage", false, false), { state: "unknown", format: null })
   assert.deepEqual(classifyFormat(null, true, true), { state: "legacy", format: 0 })
   assert.deepEqual(classifyFormat(null, false, true), { state: "unknown", format: null })
   assert.deepEqual(classifyFormat(serializeFormatStamp(), false, true), { state: "current", format: VAULT_FORMAT })
@@ -152,6 +155,8 @@ test("every tool's path refuses a blocked format; the raw reads stay open", asyn
   await refusal(vault.review(), "vault-format", pattern)
   await refusal(vault.write({ pocket: "global", topic: "t", kind: "memory", text: "x" }), "vault-format", pattern)
   await refusal(vault.write({ pocket: "new", topic: "t", kind: "memory", text: "x", create: true }), "vault-format", pattern)
+  // Closed answers closed before any input check: even a bad name gets the gate.
+  await refusal(vault.write({ pocket: "..", topic: "t", kind: "memory", text: "x", create: true }), "vault-format", pattern)
   await refusal(vault.dream({ done: "stamped a dream" }), "vault-format", pattern)
   await refusal(vault.dreamProgram({ rows: [], caller: "ses_x" }), "vault-format", pattern)
 

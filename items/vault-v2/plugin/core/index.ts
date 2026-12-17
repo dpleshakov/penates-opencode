@@ -16,7 +16,7 @@ export {
   DREAMS_FILE,
   DREAM_LOG_TEMPLATE,
   dreamSourceIds,
-  formatStampTime,
+  formatStamp,
   lastDream,
   parseDreamStamps,
   renderDreamProgram,

@@ -1,10 +1,11 @@
 /**
  * The vault's format stamp: `_vault.json` at the root carries the layout
  * counter. The counter belongs to the layout, not to the item's version —
- * it moves only when the layout or the meaning of the data moves. An
- * unstamped root with the v1 layout signs counts as format 0; an unreadable
- * stamp counts as unknown, whatever lies beside it. Reading decides; only
- * `fresh` and `current` write.
+ * it moves only when the layout or the meaning of the data moves. A
+ * readable stamp decides before anything else: an empty root carrying a
+ * foreign stamp is not fresh. An unstamped root with the v1 layout signs
+ * counts as format 0; an unreadable stamp counts as unknown, whatever lies
+ * beside it. Reading decides; only `fresh` and `current` write.
  */
 
 import type { Dirent } from "node:fs"
@@ -64,16 +65,19 @@ export function serializeFormatStamp(format: number = VAULT_FORMAT): string {
 }
 
 /** Classifies a root, pure: the stamp's text (null — no stamp file), whether
- * the v1 signs show, and whether the root holds anything at all. An empty
- * root is fresh whatever else is claimed; a stamp that reads beats the signs. */
+ * the v1 signs show, and whether the root holds anything at all. A stamp
+ * that reads decides first — emptiness and the signs come after it; an
+ * empty root without a stamp is fresh. */
 export function classifyFormat(stampText: string | null, signs: boolean, populated: boolean): FormatRead {
+  if (stampText !== null) {
+    const stamp = parseFormatStamp(stampText)
+    if (stamp === null) return { state: "unknown", format: null }
+    if (stamp < VAULT_FORMAT) return { state: "older", format: stamp }
+    if (stamp > VAULT_FORMAT) return { state: "newer", format: stamp }
+    return { state: "current", format: stamp }
+  }
   if (!populated) return { state: "fresh", format: null }
-  if (stampText === null) return signs ? { state: "legacy", format: 0 } : { state: "unknown", format: null }
-  const stamp = parseFormatStamp(stampText)
-  if (stamp === null) return { state: "unknown", format: null }
-  if (stamp < VAULT_FORMAT) return { state: "older", format: stamp }
-  if (stamp > VAULT_FORMAT) return { state: "newer", format: stamp }
-  return { state: "current", format: stamp }
+  return signs ? { state: "legacy", format: 0 } : { state: "unknown", format: null }
 }
 
 /** Reads the root and classifies it. A missing root is fresh; a root or a
