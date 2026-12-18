@@ -225,8 +225,8 @@ test("a tool failure is labeled by its class, with the original as the cause", a
   })
   const cases: Array<[unknown, RegExp]> = [
     [new VaultError("unknown-pocket", 'Unknown pocket "globl".'), /^vault dream — refused: Unknown pocket "globl"\.$/],
-    [new LockTimeout("/vault/.lock", 5000), /^vault dream — busy: the lock \/vault\/\.lock stayed held by another writer for 5000ms$/],
-    [new Error('Expected a string starting with "ses"'), /^vault dream — internal failure: Expected a string starting with "ses"$/],
+    [new LockTimeout("/vault/.lock", 5000), /^vault dream — busy: the lock \/vault\/\.lock stayed held by another writer for 5000ms — retry the same call unchanged$/],
+    [new Error('Expected a string starting with "ses"'), /^vault dream — internal failure: Expected a string starting with "ses" — tell the user; do not retry it blind$/],
   ]
   for (const [error, pattern] of cases) {
     await assert.rejects(runVaultTool(throws(error), {}, session, vault, list), (thrown: unknown) => {
@@ -239,6 +239,18 @@ test("a tool failure is labeled by its class, with the original as the cause", a
   // A run that returns passes through untouched.
   const fine: ToolSpec = { name: "review", description: "", input: {}, run: async () => "review: clean" }
   assert.equal(await runVaultTool(fine, {}, session, vault, list), "review: clean")
+})
+
+test("a session listing that never converges is an internal failure, not a refusal", async () => {
+  const session = sessionFactsOf({ id: "ses_1", location: { directory: "/w" } })
+  const vault = {} as unknown as Vault
+  const endless: SessionList = async () => ({ data: [], cursor: { next: "more" } })
+  const spec: ToolSpec = { name: "dream", description: "", input: {}, run: dreamVault }
+  await assert.rejects(runVaultTool(spec, {}, session, vault, endless), (thrown: unknown) => {
+    assert.ok(thrown instanceof Error, `expected an Error, got ${String(thrown)}`)
+    assert.match(thrown.message, /^vault dream — internal failure: the session listing does not converge; stopped after 1000 pages — tell the user; do not retry it blind$/)
+    return true
+  })
 })
 
 test("migrate renders every outcome as text; only a migrated one invalidates the view", async (t) => {

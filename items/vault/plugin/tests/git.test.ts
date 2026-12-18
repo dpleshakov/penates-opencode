@@ -126,7 +126,7 @@ test("an unreadable pocket record warns and does not stop the entry", { skip }, 
   await writeFile(record, "{oops")
   const result = await vault.write({ pocket: "x", topic: "t", kind: "memory", text: "two", directory: a })
   assert.deepEqual(result.warnings, [
-    { kind: "metadata", message: `the pocket's root record was not updated: ${record} is not readable as pocket metadata` },
+    { kind: "metadata", message: `the pocket's root record was not updated: ${record} is not readable as pocket metadata — the entry itself landed; the record is the tools' own, the user's to repair` },
   ])
   assert.equal((await vault.listTopics("x"))[0].entries.length, 2)
   // A scan degrades on an unreadable record, and the tool does not write over it.

@@ -57,7 +57,7 @@ export async function readVault(input: unknown, session: SessionFacts, vault: Va
 export async function searchVault(input: unknown, session: SessionFacts, vault: Vault): Promise<string> {
   const query = fields(input).query
   if (typeof query !== "string" || query.trim() === "") {
-    throw new VaultError("invalid-input", "query must be a non-empty string")
+    throw new VaultError("invalid-input", "query must be a non-empty string: the words to find")
   }
   return renderSearch(await vault.search(query))
 }
@@ -131,7 +131,9 @@ export async function walkSessions(list: SessionList, archived: boolean): Promis
   let cursor: string | undefined
   for (let page = 0; ; page++) {
     if (page >= LIST_PAGE_LIMIT) {
-      throw new VaultError("invalid-input", "the session listing does not converge; stopped after 1000 pages")
+      // Not a VaultError: no input of the call decides convergence — a
+      // listing that never ends is the host's fault, not the call's.
+      throw new Error("the session listing does not converge; stopped after 1000 pages")
     }
     const raw = await list(cursor === undefined ? { parentID: "null", archived: archived ? "true" : "false" } : { cursor })
     const body = fields(raw)
@@ -234,12 +236,14 @@ export interface ToolSpec {
   readonly run: (input: unknown, session: SessionFacts, vault: Vault, list: SessionList) => Promise<string | ToolOutput>
 }
 
-/** Runs one tool with its failures labeled, so a session tells at a glance
- * which world it is in: a VaultError is a refusal — the call's own fault,
- * fix it; a lock timeout is contention — the call was fine, run it again
- * unchanged; anything else is an internal failure — not the call's fault,
- * do not retry it blind. The label rides the message, the original error
- * travels as the cause. */
+/** Runs one tool with its failures labeled for a session that may not have
+ * loaded the skill: the line names the class first, then the fault, and —
+ * for the two classes a call cannot fix — the next step. A VaultError is a
+ * refusal, the call's own fault: the message itself carries the fix, so
+ * the line adds nothing. A lock timeout is contention, no one's fault: the
+ * line ends with the remedy. Anything else is an internal failure, the
+ * tool's or the host's: the line ends by sending the session to the user,
+ * not into a retry. The original error travels as the cause. */
 export async function runVaultTool(
   tool: ToolSpec,
   input: unknown,
@@ -250,8 +254,13 @@ export async function runVaultTool(
   try {
     return await tool.run(input, session, vault, list)
   } catch (error) {
-    const label = error instanceof VaultError ? "refused" : error instanceof LockTimeout ? "busy" : "internal failure"
-    throw new Error(`vault ${tool.name} — ${label}: ${errorText(error)}`, { cause: error })
+    if (error instanceof VaultError) {
+      throw new Error(`vault ${tool.name} — refused: ${errorText(error)}`, { cause: error })
+    }
+    if (error instanceof LockTimeout) {
+      throw new Error(`vault ${tool.name} — busy: ${errorText(error)} — retry the same call unchanged`, { cause: error })
+    }
+    throw new Error(`vault ${tool.name} — internal failure: ${errorText(error)} — tell the user; do not retry it blind`, { cause: error })
   }
 }
 

@@ -486,7 +486,7 @@ export class Vault {
         const remote = await gitRemote(input.directory, { home: homedir(), wsl: this.wsl })
         await this.recordRoot(pocketDir, root, today, remote)
       } catch (error) {
-        warnings.push({ kind: "metadata", message: `the pocket's root record was not updated: ${errorText(error)}` })
+        warnings.push({ kind: "metadata", message: `the pocket's root record was not updated: ${errorText(error)} — the entry itself landed; the record is the tools' own, the user's to repair` })
       }
     }
     return { pocket: input.pocket, topic: input.topic, path, created, pocketCreated, date: entry.date, warnings }

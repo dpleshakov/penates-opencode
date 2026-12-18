@@ -90,6 +90,10 @@ The archive reminder is always on: when a top-level session that did meaningful 
 
 An explicit entry for the same directory takes the place of the discovered one, so the plugin still loads once and receives its options. On a locked format neither fires — there is nothing to write into.
 
+## Errors
+
+A failure line is written for the session that has not loaded the skill: it names the class first, then the fault, and — where the call cannot fix itself — the next step, naming who acts. A refusal (`vault write — refused: …`) is the call's own fault, and the fix belongs to the message: an unknown pocket is answered with the pockets that exist, the closest spelling, and the way to make one; a locked format tells the session to bring the state to the user and start nothing. Contention (`— busy: …`) is no one's fault: the line itself ends with the remedy — retry the same call unchanged. An internal failure (`— internal failure: …`) is the tool's or the host's: the line ends by sending the session to the user, not into a retry. The original error rides along as the cause. Refusals travel as errors, never as successful text — a write that did not land must not read as one that did. The migration is the one exception, by design: its refusals are outcomes and come back as text.
+
 ## Types and tests
 
 The plugin is plain TypeScript with no build step — opencode strips the types when it loads the files. The sources carry no typecheck gate (no `tsc` runs on this setup), so the guarantee of record is the test suite: concurrency flows, refusals, header roundtrips. Run from this item's directory:
