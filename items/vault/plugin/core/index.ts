@@ -25,7 +25,7 @@ export {
   dreamEntryMillis,
   dreamEntryTime,
 } from "./dream.ts"
-export type { LockOptions } from "./fs.ts"
+export { LockTimeout, type LockOptions } from "./fs.ts"
 export type { FormatRead, FormatState } from "./format.ts"
 export {
   VAULT_FORMAT,

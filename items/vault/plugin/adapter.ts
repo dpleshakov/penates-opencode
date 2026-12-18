@@ -5,7 +5,7 @@
  * assert), the tests run this on plain node.
  */
 
-import { KINDS, STATUSES, Vault, VaultError, errorText, renderMigration, renderReview, renderSearch, type MigrateOutcome, type SessionRow, type WriteInput } from "./core/index.ts"
+import { KINDS, STATUSES, LockTimeout, Vault, VaultError, errorText, renderMigration, renderReview, renderSearch, type MigrateOutcome, type SessionRow, type WriteInput } from "./core/index.ts"
 
 /** The session as the API returns it: an id, an optional parent, and the
  * location the conversation sits in. */
@@ -232,6 +232,27 @@ export interface ToolSpec {
   /** The permission action asserted before the run; undefined — none. */
   readonly action?: "memory"
   readonly run: (input: unknown, session: SessionFacts, vault: Vault, list: SessionList) => Promise<string | ToolOutput>
+}
+
+/** Runs one tool with its failures labeled, so a session tells at a glance
+ * which world it is in: a VaultError is a refusal — the call's own fault,
+ * fix it; a lock timeout is contention — the call was fine, run it again
+ * unchanged; anything else is an internal failure — not the call's fault,
+ * do not retry it blind. The label rides the message, the original error
+ * travels as the cause. */
+export async function runVaultTool(
+  tool: ToolSpec,
+  input: unknown,
+  session: SessionFacts,
+  vault: Vault,
+  list: SessionList,
+): Promise<string | ToolOutput> {
+  try {
+    return await tool.run(input, session, vault, list)
+  } catch (error) {
+    const label = error instanceof VaultError ? "refused" : error instanceof LockTimeout ? "busy" : "internal failure"
+    throw new Error(`vault ${tool.name} — ${label}: ${errorText(error)}`, { cause: error })
+  }
 }
 
 const READ_INPUT = {

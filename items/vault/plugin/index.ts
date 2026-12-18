@@ -7,7 +7,7 @@
 
 import { Plugin } from "@opencode/plugin"
 
-import { NAMESPACE_DESCRIPTION, TOOL_SPECS, isTopLevel, sessionFactsOf, type SessionList } from "./adapter.ts"
+import { NAMESPACE_DESCRIPTION, TOOL_SPECS, isTopLevel, runVaultTool, sessionFactsOf, type SessionList } from "./adapter.ts"
 import {
   ARCHIVED_REMINDER_TEXT,
   IDLE_REMINDER_TEXT,
@@ -58,7 +58,7 @@ export default Plugin.define({
                 save: [vault.root],
               })
             }
-            const output = await tool.run(input, session, vault, list)
+            const output = await runVaultTool(tool, input, session, vault, list)
             const content = typeof output === "string" ? output : output.content
             // The rule of a landed call lives in hooks: a landed write is
             // the one thing that clears the reminder, and a migration that

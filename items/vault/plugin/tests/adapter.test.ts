@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
 
-import { KINDS, STATUSES, Vault } from "../core/index.ts"
+import { KINDS, STATUSES, LockTimeout, Vault, VaultError } from "../core/index.ts"
 import {
   TOOL_SPECS,
   dreamVault,
@@ -12,11 +12,13 @@ import {
   marksAsWrite,
   migrateVault,
   readVault,
+  runVaultTool,
   searchVault,
   sessionFactsOf,
   writeVault,
   type SessionFacts,
   type SessionList,
+  type ToolSpec,
 } from "../adapter.ts"
 import { day, fixture, refusal } from "./helpers.ts"
 
@@ -207,6 +209,36 @@ test("the tool specs are data: names, three asserts, schemas tied to the core li
   for (const rule of [/user's word/, /never start it on your own/, /dry: true/, /backup/, /never as errors/]) {
     assert.match(migrate.description, rule)
   }
+})
+
+test("a tool failure is labeled by its class, with the original as the cause", async () => {
+  const session = sessionFactsOf({ id: "ses_1", location: { directory: "/w" } })
+  const vault = {} as unknown as Vault
+  const list: SessionList = async () => ({})
+  const throws = (error: unknown): ToolSpec => ({
+    name: "dream",
+    description: "",
+    input: {},
+    run: async () => {
+      throw error
+    },
+  })
+  const cases: Array<[unknown, RegExp]> = [
+    [new VaultError("unknown-pocket", 'Unknown pocket "globl".'), /^vault dream — refused: Unknown pocket "globl"\.$/],
+    [new LockTimeout("/vault/.lock", 5000), /^vault dream — busy: the lock \/vault\/\.lock stayed held by another writer for 5000ms$/],
+    [new Error('Expected a string starting with "ses"'), /^vault dream — internal failure: Expected a string starting with "ses"$/],
+  ]
+  for (const [error, pattern] of cases) {
+    await assert.rejects(runVaultTool(throws(error), {}, session, vault, list), (thrown: unknown) => {
+      assert.ok(thrown instanceof Error, `expected an Error, got ${String(thrown)}`)
+      assert.match(thrown.message, pattern)
+      assert.equal(thrown.cause, error)
+      return true
+    })
+  }
+  // A run that returns passes through untouched.
+  const fine: ToolSpec = { name: "review", description: "", input: {}, run: async () => "review: clean" }
+  assert.equal(await runVaultTool(fine, {}, session, vault, list), "review: clean")
 })
 
 test("migrate renders every outcome as text; only a migrated one invalidates the view", async (t) => {

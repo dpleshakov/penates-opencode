@@ -1,5 +1,5 @@
 id: vault
-version: 0.8.1
+version: 0.9.0
 description: Cross-session agent memory — stored outside every repository, read and written through plugin tools; start view, archive reminder, dreaming, and a migration from the script-era layout
 tags: [skill, plugin]
 vars: []
