@@ -1,5 +1,5 @@
 id: ask
-version: 0.1.1
+version: 0.1.2
 description: Ask mode — a conversation-only agent and the plugin that injects its mode reminder
 tags: [agent, plugin]
 vars: []

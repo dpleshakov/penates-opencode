@@ -97,14 +97,29 @@ test("entries written before the tool carry no source and still date the last dr
 // minute later; the dreaming session itself — always on record.
 function phantomRows(): SessionRow[] {
   return [
-    { id: "ses_work", title: "Fix the runner", directory: "/w", topLevel: true, archived: true, updated: ms("2026-12-14 10:00"), archivedAt: ms("2026-12-14 18:01") },
-    { id: "ses_archived_six", title: "Old work", directory: "/w", topLevel: true, archived: true, updated: ms("2026-12-06 10:00"), archivedAt: ms("2026-12-12 08:00") },
-    { id: "ses_cleanup", title: "Manual cleanup", directory: "/w", topLevel: true, archived: true, updated: ms("2026-12-15 08:00"), archivedAt: ms("2026-11-30 08:00") },
-    { id: "ses_prev_dream", title: "Dream", directory: "/w", topLevel: true, archived: true, updated: ms("2026-12-12 09:31"), archivedAt: ms("2026-12-12 09:31") },
+    {
+      id: "ses_work", title: "Fix the runner", directory: "/w", topLevel: true, archived: true,
+      updated: ms("2026-12-14 10:00"), archivedAt: ms("2026-12-14 18:01"),
+    },
+    {
+      id: "ses_archived_six", title: "Old work", directory: "/w", topLevel: true, archived: true,
+      updated: ms("2026-12-06 10:00"), archivedAt: ms("2026-12-12 08:00"),
+    },
+    {
+      id: "ses_cleanup", title: "Manual cleanup", directory: "/w", topLevel: true, archived: true,
+      updated: ms("2026-12-15 08:00"), archivedAt: ms("2026-11-30 08:00"),
+    },
+    {
+      id: "ses_prev_dream", title: "Dream", directory: "/w", topLevel: true, archived: true,
+      updated: ms("2026-12-12 09:31"), archivedAt: ms("2026-12-12 09:31"),
+    },
     { id: "ses_self", title: "This dream", directory: "/w", topLevel: true, archived: false, updated: ms("2026-12-16 21:00"), archivedAt: null },
     { id: "ses_open", title: "Islands", directory: "/w", topLevel: true, archived: false, updated: ms("2026-12-15 10:00"), archivedAt: null },
     { id: "ses_old_open", title: "Idle", directory: "/w", topLevel: true, archived: false, updated: ms("2026-12-01 10:00"), archivedAt: null },
-    { id: "ses_child", title: "Subagent task", directory: "/w", topLevel: false, archived: true, updated: ms("2026-12-15 10:00"), archivedAt: ms("2026-12-15 11:00") },
+    {
+      id: "ses_child", title: "Subagent task", directory: "/w", topLevel: false, archived: true,
+      updated: ms("2026-12-15 10:00"), archivedAt: ms("2026-12-15 11:00"),
+    },
   ]
 }
 

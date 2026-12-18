@@ -5,7 +5,20 @@
  * assert), the tests run this on plain node.
  */
 
-import { KINDS, STATUSES, LockTimeout, Vault, VaultError, errorText, renderMigration, renderReview, renderSearch, type MigrateOutcome, type SessionRow, type WriteInput } from "./core/index.ts"
+import {
+  KINDS,
+  STATUSES,
+  LockTimeout,
+  Vault,
+  VaultError,
+  errorText,
+  renderMigration,
+  renderReview,
+  renderSearch,
+  type MigrateOutcome,
+  type SessionRow,
+  type WriteInput,
+} from "./core/index.ts"
 
 /** The session as the API returns it: an id, an optional parent, and the
  * location the conversation sits in. */

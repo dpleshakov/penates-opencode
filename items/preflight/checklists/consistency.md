@@ -1,7 +1,7 @@
 # Consistency checklist
 
-The change must leave the whole project in a consistent state — not just the edited lines.
-This checklist targets the typical leftovers of AI-assisted or hurried edits.
+The change must leave the whole project in a consistent state — not just the edited lines. This checklist targets the typical leftovers of AI-assisted or
+hurried edits.
 
 ## 1. Comments and docstrings
 
@@ -13,15 +13,13 @@ This checklist targets the typical leftovers of AI-assisted or hurried edits.
 
 - README: still accurate if user-visible behavior, setup, or usage changed
 - CHANGELOG: updated if the project maintains one and the change is user-visible
-- If the project maintains technical docs (e.g. a technical reference, architecture doc,
-  API docs): verify they match what was actually built — API endpoints, schemas, module
-  responsibilities. Flag any drift.
+- If the project maintains technical docs (e.g. a technical reference, architecture doc, API docs): verify they match what was actually built — API endpoints,
+  schemas, module responsibilities. Flag any drift.
 
 ## 3. Incomplete refactors
 
-- For every renamed or removed identifier (function, class, config key, env var, CLI flag),
-  search the whole project (`rg '<old-name>'`) — the old name must not survive anywhere:
-  code, tests, docs, configs, scripts, comments
+- For every renamed or removed identifier (function, class, config key, env var, CLI flag), search the whole project (`rg '<old-name>'`) — the old name must not
+  survive anywhere: code, tests, docs, configs, scripts, comments
 - Moved code: no stale imports/references to the old location
 - Removed features: dead code, unused imports, orphaned helpers and tests left behind
 
@@ -42,18 +40,13 @@ Changes that come in pairs must be updated together:
 
 ## 6. Surrounding conventions
 
-- The change follows the conventions of the surrounding code: naming style, error-handling
-  idiom, logging approach, file organization
+- The change follows the conventions of the surrounding code: naming style, error-handling idiom, logging approach, file organization
 - i18n: new user-facing strings go through the project's translation mechanism if one exists
 - Generated files regenerated if their source changed (lockfiles, schemas, bindings)
-- New file categories the change produces — build output, caches, machine-local state —
-  are covered by `.gitignore` rather than committed
+- New file categories the change produces — build output, caches, machine-local state — are covered by `.gitignore` rather than committed
 
 ## 7. Project policy
 
-- If the repository defines process policies (AGENTS.md, CONTRIBUTING.md, release or
-  dependency docs), the change complies with them: commit message conventions, rules on
-  new dependencies (recorded where the policy demands), version and changelog
-  requirements for releases
-- Flag any policy the change breaks, ignores, or needs but the repository has not
-  updated
+- If the repository defines process policies (AGENTS.md, CONTRIBUTING.md, release or dependency docs), the change complies with them: commit message
+  conventions, rules on new dependencies (recorded where the policy demands), version and changelog requirements for releases
+- Flag any policy the change breaks, ignores, or needs but the repository has not updated

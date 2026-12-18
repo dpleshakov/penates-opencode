@@ -37,7 +37,5 @@
 
 ## 6. Syntax plausibility (fallback)
 
-Only relevant if the tooling phase found no project checks to run: read the changed code
-carefully for syntax-level mistakes — unbalanced brackets, unclosed strings, undefined
-identifiers, wrong indentation in indentation-sensitive languages, malformed config syntax
-(JSON/YAML/TOML).
+Only relevant if the tooling phase found no project checks to run: read the changed code carefully for syntax-level mistakes — unbalanced brackets, unclosed
+strings, undefined identifiers, wrong indentation in indentation-sensitive languages, malformed config syntax (JSON/YAML/TOML).

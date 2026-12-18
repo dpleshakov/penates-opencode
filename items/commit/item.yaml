@@ -1,5 +1,5 @@
 id: commit
-version: 0.1.0
+version: 0.1.1
 description: Fixed commit message format — a terse imperative subject and an optional body carrying only the motivation the diff cannot show
 tags: [skill]
 vars: []

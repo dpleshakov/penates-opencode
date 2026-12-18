@@ -256,7 +256,10 @@ test("verify passes on a fresh migration and catches a corrupted one", async (t)
   assert.equal(clean.accounted, 5)
   assert.equal(clean.bodies, 5)
 
-  await writeFile(join(dest, "global", "wsl-node.md"), "---\nscope: global\ntopic: wsl-node\nkind: memory\nsummary: \"rewritten by hand\"\n---\n# Node in WSL\n")
+  await writeFile(
+    join(dest, "global", "wsl-node.md"),
+    "---\nscope: global\ntopic: wsl-node\nkind: memory\nsummary: \"rewritten by hand\"\n---\n# Node in WSL\n",
+  )
   const broken = await verifyMigration(root, dest)
   assert.ok(broken.mismatches.some((mismatch) => /summary .* does not carry the INDEX line/.test(mismatch)), JSON.stringify(broken.mismatches))
   assert.ok(broken.mismatches.some((mismatch) => /body does not match the plan byte for byte/.test(mismatch)))
@@ -402,7 +405,12 @@ test("two INDEX lines on one topic stop the scan", async (t) => {
 })
 
 test("one topic name in two subdirectories stops the scan", async (t) => {
-  const root = await flawed(t, (root) => writeFile(join(root, "_global", "todo", "wsl-node.md"), "---\nexpires: 2027-01-01\n---\n\n- 2026-12-04 a todo of the same name\n"))
+  const root = await flawed(t, (root) =>
+    writeFile(
+      join(root, "_global", "todo", "wsl-node.md"),
+      "---\nexpires: 2027-01-01\n---\n\n- 2026-12-04 a todo of the same name\n",
+    ),
+  )
   const plan = await scanSource(root, "2026-12-16")
   const found = problem(plan, /one topic name in different subdirectories: memory, todo/)
   assert.equal(found.where, "_global/wsl-node.md")

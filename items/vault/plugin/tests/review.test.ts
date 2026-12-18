@@ -101,5 +101,8 @@ test("views over the limits are measured at the settings the tools render", () =
 
 test("the review reads clean or lists findings", () => {
   assert.equal(renderReview([]), "review: clean")
-  assert.equal(renderReview([{ code: "expired-todo", message: "expired todo (2026-12-01): global/plan" }]), "review findings:\n- expired todo (2026-12-01): global/plan")
+  assert.equal(
+    renderReview([{ code: "expired-todo", message: "expired todo (2026-12-01): global/plan" }]),
+    "review findings:\n- expired todo (2026-12-01): global/plan",
+  )
 })

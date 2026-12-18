@@ -17,13 +17,11 @@
 - New/changed behavior is covered by tests
 - Edge cases and failure modes covered, not just the happy path
 - Assertions are meaningful — they verify behavior, not just "no exception thrown"
-- Tests would actually fail if the code were broken (no tautological asserts, no mocking
-  away the thing under test)
+- Tests would actually fail if the code were broken (no tautological asserts, no mocking away the thing under test)
 
 ## 4. Duplication and reuse
 
-- New code does not reimplement an existing utility/helper from this project — search before
-  accepting a new helper as justified
+- New code does not reimplement an existing utility/helper from this project — search before accepting a new helper as justified
 - Near-identical blocks introduced by the change that should be extracted
 
 ## 5. Obvious performance issues

@@ -208,7 +208,10 @@ test("secrets and status words warn, and the entry is written all the same", asy
     result.warnings.map((warning) => warning.kind),
     ["secret", "status-word", "status-word"],
   )
-  assert.match(result.warnings[0].message, /^the text looks like it holds a secret \((known token prefix|opaque key), (known token prefix|opaque key)\); if it does, remove it now/)
+  assert.match(
+    result.warnings[0].message,
+    /^the text looks like it holds a secret \((known token prefix|opaque key), (known token prefix|opaque key)\); if it does, remove it now/,
+  )
   assert.match(result.warnings[1].message, /^the text carries status words \(unreleased\); a dated event does not need them/)
   assert.match(result.warnings[2].message, /^the summary carries status words \(as of\); a dated event does not need them/)
   assert.ok(result.warnings.every((warning) => !warning.message.includes("A1b2C3d4E5f6")), "a warning echoes the secret")

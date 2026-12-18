@@ -553,7 +553,9 @@ export async function verifyPlan(plan: Plan, destination: string): Promise<Verif
       }
       const want = line.summary || undefined
       if ((topic.summary?.trim() ?? "") !== (want ?? "")) {
-        result.mismatches.push(`${pocket.name}/${line.topic}: summary ${JSON.stringify(topic.summary)} does not carry the INDEX line ${JSON.stringify(want ?? "")}`)
+        result.mismatches.push(
+          `${pocket.name}/${line.topic}: summary ${JSON.stringify(topic.summary)} does not carry the INDEX line ${JSON.stringify(want ?? "")}`,
+        )
         reproduced = false
       }
       if (reproduced) result.reproduced++

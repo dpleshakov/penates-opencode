@@ -1,9 +1,8 @@
 # Secret scan patterns
 
-Run these rg commands over the changed files (pass the file list, or run from the repo root
-restricted to changed paths). Every match is a lead to investigate in context — not an
-automatic finding. Expect false positives (test fixtures, docs examples, placeholders);
-confirm by reading the surrounding code before reporting.
+Run these rg commands over the changed files (pass the file list, or run from the repo root restricted to changed paths). Every match is a lead to investigate
+in context — not an automatic finding. Expect false positives (test fixtures, docs examples, placeholders); confirm by reading the surrounding code before
+reporting.
 
 ```bash
 # Generic credential assignments (key/token/password/secret = "...")
@@ -37,12 +36,9 @@ rg '\b(10\.[0-9]{1,3}|192\.168|172\.(1[6-9]|2[0-9]|3[01]))\.[0-9]{1,3}\.[0-9]{1,
 rg '\b(xox[baprs]-[A-Za-z0-9-]{10,}|gh[pousr]_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{20,})\b'
 ```
 
-The patterns above are the floor, not the ceiling: they catch only what a regex can.
-After running them, reread the changed lines — and, when gating a commit range, the
-commit messages — as text, looking for credential-shaped strings, names, machines,
-accounts, and endpoints the patterns miss. The semantic counterpart of this sweep lives
-in the security checklist.
+The patterns above are the floor, not the ceiling: they catch only what a regex can. After running them, reread the changed lines — and, when gating a commit
+range, the commit messages — as text, looking for credential-shaped strings, names, machines, accounts, and endpoints the patterns miss. The semantic
+counterpart of this sweep lives in the security checklist.
 
-Also check for AI-session artifacts: conversation IDs, prompt fragments, phrases like
-"as an AI", "Here is the corrected code" inside comments or string literals — there is no
-reliable regex for these; skim the diff for them while reviewing.
+Also check for AI-session artifacts: conversation IDs, prompt fragments, phrases like "as an AI", "Here is the corrected code" inside comments or string
+literals — there is no reliable regex for these; skim the diff for them while reviewing.

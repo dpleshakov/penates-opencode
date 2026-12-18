@@ -1,5 +1,5 @@
 id: pr
-version: 0.3.0
+version: 0.3.1
 description: Fixed copy-ready format for pull request titles and descriptions — why the change was made, not a restatement of the diff
 tags: [skill]
 vars: []

@@ -225,7 +225,11 @@ test("every tool's path but the migration refuses a blocked format; the raw read
   const parent = await bare(t)
   const tornRoot = join(parent, "vault")
   await mkdir(join(parent, "vault.prev-2026-12-17"), { recursive: true })
-  await refusal(new Vault({ root: tornRoot, wsl: false }).write({ pocket: "p", topic: "t", kind: "memory", text: "x", create: true }), "vault-format", /stopped between its two renames/)
+  await refusal(
+    new Vault({ root: tornRoot, wsl: false }).write({ pocket: "p", topic: "t", kind: "memory", text: "x", create: true }),
+    "vault-format",
+    /stopped between its two renames/,
+  )
   // The refusal raised nothing — not for a valid call, not for an invalid
   // one: the vault path stays absent, no lock is left behind, the backup
   // keeps its name whole. A hand's `mv` of the backup cannot land inside

@@ -225,8 +225,14 @@ test("a tool failure is labeled by its class, with the original as the cause", a
   })
   const cases: Array<[unknown, RegExp]> = [
     [new VaultError("unknown-pocket", 'Unknown pocket "globl".'), /^vault dream — refused: Unknown pocket "globl"\.$/],
-    [new LockTimeout("/vault/.lock", 5000), /^vault dream — busy: the lock \/vault\/\.lock stayed held by another writer for 5000ms — retry the same call unchanged$/],
-    [new Error('Expected a string starting with "ses"'), /^vault dream — internal failure: Expected a string starting with "ses" — tell the user; do not retry it blind$/],
+    [
+      new LockTimeout("/vault/.lock", 5000),
+      /^vault dream — busy: the lock \/vault\/\.lock stayed held by another writer for 5000ms — retry the same call unchanged$/,
+    ],
+    [
+      new Error('Expected a string starting with "ses"'),
+      /^vault dream — internal failure: Expected a string starting with "ses" — tell the user; do not retry it blind$/,
+    ],
   ]
   for (const [error, pattern] of cases) {
     await assert.rejects(runVaultTool(throws(error), {}, session, vault, list), (thrown: unknown) => {
@@ -248,7 +254,10 @@ test("a session listing that never converges is an internal failure, not a refus
   const spec: ToolSpec = { name: "dream", description: "", input: {}, run: dreamVault }
   await assert.rejects(runVaultTool(spec, {}, session, vault, endless), (thrown: unknown) => {
     assert.ok(thrown instanceof Error, `expected an Error, got ${String(thrown)}`)
-    assert.match(thrown.message, /^vault dream — internal failure: the session listing does not converge; stopped after 1000 pages — tell the user; do not retry it blind$/)
+    assert.match(
+      thrown.message,
+      /^vault dream — internal failure: the session listing does not converge; stopped after 1000 pages — tell the user; do not retry it blind$/,
+    )
     return true
   })
 })

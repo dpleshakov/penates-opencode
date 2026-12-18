@@ -76,7 +76,10 @@ test("an entry joins a list tightly and stands apart from prose", () => {
   assert.equal(appendEntry("\n# Title\n\nProse.\n", entry), "\n# Title\n\nProse.\n\n- 2026-12-14 new entry\n  continued\n")
   assert.equal(appendEntry("\n## Events\n", entry), "\n## Events\n\n- 2026-12-14 new entry\n  continued\n")
   assert.equal(appendEntry("\n- 2026-12-13 old\n", entry), "\n- 2026-12-13 old\n- 2026-12-14 new entry\n  continued\n")
-  assert.equal(appendEntry("\n- 2026-12-13 old\n  its continuation\n\n\n", entry), "\n- 2026-12-13 old\n  its continuation\n- 2026-12-14 new entry\n  continued\n")
+  assert.equal(
+    appendEntry("\n- 2026-12-13 old\n  its continuation\n\n\n", entry),
+    "\n- 2026-12-13 old\n  its continuation\n- 2026-12-14 new entry\n  continued\n",
+  )
   assert.equal(appendEntry("\n  \n", entry), "\n  \n- 2026-12-14 new entry\n  continued\n")
 })
 
