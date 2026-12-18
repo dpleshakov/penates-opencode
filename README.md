@@ -34,7 +34,7 @@ the one matching the machine's line.
 - **done** — session done marks: `/done` prefixes the session title with `[DONE]`
   and archives the session, `/undone` reverses both; both commands also appear
   in the command palette under "Session". Written against the TUI plugin API
-  and installs into `plugins/done/`. The v1 twin is `done-v1`.
+  and installs into `plugins/done/`. The v1 counterpart is `done-v1`.
 - **done-v1** — the same `/done` and `/undone` for machines on the opencode v1
   line (tag `opencode-v1`): a flat `plugins/done.ts` file that v1
   auto-discovers, written against the v1 plugin API — a default export of
@@ -65,8 +65,8 @@ the one matching the machine's line.
 - **vault** — the agent's cross-session memory as plugin tools (installs into
   `plugins/vault/`): six tools under one namespace — read, search, write,
   review, dream, and a migration from the script-era layout — with the start
-  view injected into every top-level session and one archive nudge for work
-  that closed without a write. Memory data stays machine-local. The v1 twin
+  view injected into every top-level session and one archive reminder for work
+  that closed without a write. Memory data stays machine-local. The v1 counterpart
   is `vault-v1`.
 - **vault-v1** — the same memory for machines on the opencode v1 line (tag
   `opencode-v1`): the `vault.py` resolver (keyed by project path, shared vaults

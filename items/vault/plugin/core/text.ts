@@ -22,11 +22,11 @@ export function isStatus(value: unknown): value is Status {
 
 const NAME_MAX = 128
 /**
- * The byte ceiling one name must clear with room to spare: the filesystem's
- * 255-byte component ceiling minus the longest tail a name grows — the
+ * The byte limit one name must clear with room to spare: the filesystem's
+ * 255-byte component limit minus the longest tail a name grows — the
  * file lock's move-aside name in fs.ts (`<name>.md.lock.<pid>.<12
  * hex>.release`, 37 bytes over a topic). A name that passes here never
- * dies later on a bare ENAMETOOLONG, with the pocket directory already
+ * fails later on a bare ENAMETOOLONG, with the pocket directory already
  * created — nor leaves a lock file that can no longer be renamed aside,
  * which no waiter could ever break.
  */

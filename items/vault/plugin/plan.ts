@@ -1,5 +1,5 @@
 /**
- * The plan-mode transform's testable half: carving memory writes out of the
+ * The plan-mode transform's testable half: excepting memory writes from the
  * plan agent's built-in file ban. Pure text in, text out; index.ts owns the
  * wiring to the SDK.
  */
@@ -7,7 +7,7 @@
 /** The sentence the built-in plan agent instruction bans file changes with. */
 export const PLAN_FILE_BAN = "Do not modify any other files or ask a subagent to do so."
 
-/** What replaces the ban sentence: the ban stands, the vault is carved out.
+/** What replaces the ban sentence: the ban stands, the vault is excepted.
  * A memory write goes through tools, not the filesystem, so plan mode keeps
  * its textual wall and loses the conflict with the vault. */
 export const PLAN_FILE_BAN_REPLACEMENT =

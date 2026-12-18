@@ -30,7 +30,7 @@ test("a name is bounded in bytes too, so no suffix can overflow the filesystem's
   assert.equal(nameProblem("x".repeat(128)), null)
   assert.match(nameProblem("x".repeat(129)) ?? "", /128 characters/)
   // 73 CJK letters sit within the 128-character limit but count 219 bytes
-  // in UTF-8: the byte ceiling refuses them before any directory is created.
+  // in UTF-8: the byte limit refuses them before any directory is created.
   assert.match(nameProblem("\u6f22".repeat(73)) ?? "", /218 bytes/)
   assert.equal(nameProblem("\u6f22".repeat(72)), null)
 })

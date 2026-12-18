@@ -62,7 +62,7 @@ test("read without a pocket is the start view with the session directory's hint"
   assert.match(view, /^## pocket "global" \(.*\) — no topics yet$/m)
 })
 
-test("read with a pocket is that pocket's view; refusals travel as errors", async (t) => {
+test("read with a pocket is that pocket's view; refusals reach the model as errors", async (t) => {
   const { root, vault } = await fixture(t)
   const session = await seated(t)
   await writeVault({ pocket: "penates", topic: "t", kind: "memory", text: "first", create: true }, session, vault)
@@ -103,7 +103,7 @@ test("write maps the call onto the core: the session's source and directory, unf
   assert.deepEqual(Object.keys(meta.roots), [await realpath(session.directory)])
 })
 
-test("warnings ride along in the write result", async (t) => {
+test("warnings appear in the write result", async (t) => {
   const { root, vault } = await fixture(t)
   const session = await seated(t)
   const content = await writeVault(
@@ -153,7 +153,7 @@ test("null through the adapter clears: the draft mark, the summary, an expires",
   assert.equal(memory?.expires, undefined)
 })
 
-test("only a landed write or a stamped dream silences the nudge, across all six tools", () => {
+test("only a landed write or a dream closed with done clears the reminder, across all six tools", () => {
   const write = { pocket: "p", topic: "t", kind: "memory", text: "the scheme was fixed" }
   for (const tool of TOOL_SPECS) {
     if (tool.name === "write") {
@@ -183,7 +183,7 @@ test("the tool specs are data: names, three asserts, schemas tied to the core li
   const properties = (write.input as { properties: Record<string, { enum?: unknown[]; type?: unknown }> }).properties
   assert.deepEqual(properties.kind.enum, [...KINDS])
   assert.deepEqual(properties.status.enum, [...STATUSES, null])
-  // The nullable three: a clear travels through the framework to the core.
+  // The nullable three: a clear passes through the framework to the core.
   for (const field of ["expires", "status", "summary"]) {
     assert.deepEqual(properties[field].type, ["string", "null"])
   }
@@ -195,7 +195,7 @@ test("the tool specs are data: names, three asserts, schemas tied to the core li
   assert.deepEqual(TOOL_SPECS[3].input, { type: "object", properties: {}, additionalProperties: false })
   const dream = TOOL_SPECS[4]
   assert.deepEqual((dream.input as { properties: Record<string, unknown> }).properties.done.type, "string")
-  for (const rule of [/read-only/, /twin pockets/, /never decides/]) {
+  for (const rule of [/read-only/, /duplicate pockets/, /never decides/]) {
     assert.match(TOOL_SPECS[3].description, rule)
   }
   for (const rule of [/archived/, /no \/done/, /a listing is not work/, /never lists itself/]) {
@@ -209,7 +209,7 @@ test("the tool specs are data: names, three asserts, schemas tied to the core li
   }
 })
 
-test("migrate renders every outcome as text; only a migrated one unfreezes the view", async (t) => {
+test("migrate renders every outcome as text; only a migrated one invalidates the view", async (t) => {
   const { root, vault } = await v1(t)
   const session = await seated(t)
 
@@ -217,14 +217,14 @@ test("migrate renders every outcome as text; only a migrated one unfreezes the v
   const dry = await migrateVault({ dry: true }, session, vault)
   assert.match(dry.content, /vault migration — dry-run/)
   assert.match(dry.content, /nothing written/)
-  assert.equal(dry.unfreeze, undefined)
+  assert.equal(dry.invalidate, undefined)
   assert.equal(await vault.format(), "legacy")
 
   // The real pass: migrated, the tools work from here, the view is stale.
   const done = await migrateVault({}, session, vault)
   assert.match(done.content, /vault migration — migrated/)
   assert.match(done.content, /do not repeat it/)
-  assert.equal(done.unfreeze, true)
+  assert.equal(done.invalidate, true)
   assert.equal(await vault.format(), "current")
   assert.match(await readFile(join(root, "_vault.json"), "utf8"), /"format": 1/)
 })
@@ -238,30 +238,30 @@ test("migrate refuses as text, never as a throw; dry takes only a boolean", asyn
   const refused = await migrateVault({}, session, vault)
   assert.match(refused.content, /vault migration — refused/)
   assert.match(refused.content, /nothing to migrate/)
-  assert.equal(refused.unfreeze, undefined)
+  assert.equal(refused.invalidate, undefined)
   await refusal(migrateVault({ dry: "yes" }, session, vault), "invalid-input", /dry must be a boolean/)
 })
 
-test("a stamped dream prints its warnings", async (t) => {
+test("a dream closed with done prints its warnings", async (t) => {
   const { vault } = await fixture(t)
   const session = await seated(t)
   const list: SessionList = async () => {
-    throw new Error("a stamped dream must not walk the sessions")
+    throw new Error("a dream closed with done must not walk the sessions")
   }
   const content = await dreamVault({ done: "the fix landed, currently unreleased" }, session, vault, list)
-  assert.match(content, /^stamped: /m)
+  assert.match(content, /^logged: /m)
   assert.match(content, /warning: the summary carries status words \(currently, unreleased\)/)
 })
 
-test("the one error the core throws — a torn swap — renders as text too", async (t) => {
+test("the one error the core throws — an interrupted swap — renders as text too", async (t) => {
   const session = await seated(t)
   const broken = {
     migrate: async () => {
-      throw new Error("the swap failed and its rollback failed too: the vault is torn")
+      throw new Error("the swap failed and its rollback failed too: the vault is interrupted")
     },
   } as unknown as Vault
   const rendered = await migrateVault({}, session, broken)
   assert.match(rendered.content, /vault migration — failed/)
   assert.match(rendered.content, /rollback failed/)
-  assert.equal(rendered.unfreeze, undefined)
+  assert.equal(rendered.invalidate, undefined)
 })

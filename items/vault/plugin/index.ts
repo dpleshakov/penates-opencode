@@ -1,5 +1,5 @@
 /**
- * The plugin entry: the thin glue between the adapter, the hooks and the
+ * The plugin entry: the thin wiring between the adapter, the hooks and the
  * OpenCode plugin SDK. Everything testable — the tool contracts as data, the
  * mapping onto core calls, session facts, the hook decisions — lives in
  * adapter.ts and hooks.ts; this file wires.
@@ -9,19 +9,19 @@ import { Plugin } from "@opencode/plugin"
 
 import { NAMESPACE_DESCRIPTION, TOOL_SPECS, isTopLevel, sessionFactsOf, type SessionList } from "./adapter.ts"
 import {
-  ARCHIVED_NUDGE_TEXT,
-  IDLE_NUDGE_TEXT,
+  ARCHIVED_REMINDER_TEXT,
+  IDLE_REMINDER_TEXT,
   SessionTracker,
   formatBlocked,
-  frozenView,
+  snapshotView,
   guardVaultCall,
-  needsFreeze,
+  needsSnapshot,
   noteToolCall,
   noteVaultResult,
-  pumpEvents,
+  subscribeLoop,
   removeVaultTools,
-  shouldNudge,
-  unfreezeView,
+  shouldRemind,
+  invalidateView,
 } from "./hooks.ts"
 import { Vault, defaultVaultRoot, errorText } from "./core/index.ts"
 import { allowVaultMemory } from "./plan.ts"
@@ -61,9 +61,9 @@ export default Plugin.define({
             const output = await tool.run(input, session, vault, list)
             const content = typeof output === "string" ? output : output.content
             // The rule of a landed call lives in hooks: a landed write is
-            // the one thing that silences the nudge, and a migration that
-            // swapped the vault in unfreezes the session's frozen view —
-            // the vault it froze is gone. A session the context hook never
+            // the one thing that clears the reminder, and a migration that
+            // swapped the vault in invalidates the session's snapshot —
+            // the vault it captured is gone. A session the context hook never
             // saw has no state to note.
             const state = tracker.peek(context.sessionID)
             if (state !== undefined) noteVaultResult(state, tool.name, input, output)
@@ -79,8 +79,9 @@ export default Plugin.define({
     // us, so the edit goes into the already-assigned text — a point
     // replacement of the ban sentence, falling back to an appended
     // clarification when upstream has rewritten it. A plan agent from the
-    // user's opencode.json applies after both and wins wherever it speaks
-    // (its own system, mode, permissions, `disabled`); we don't fight it.
+    // user's opencode.json applies after both and takes precedence wherever
+    // it defines something (its own system, mode, permissions, `disabled`);
+    // we don't override it.
     await ctx.agent.transform((editor) => {
       // Nothing to patch when no plan agent exists — editor.update would
       // create one.
@@ -88,13 +89,13 @@ export default Plugin.define({
       editor.update("plan", (item) => {
         const instructions = item.instructions
         if (instructions === undefined) {
-          console.warn("[vault] the plan agent carries no instructions; the vault carve-out was skipped")
+          console.warn("[vault] the plan agent carries no instructions; the vault exception was skipped")
           return
         }
         const patch = (text: string): string => {
           const result = allowVaultMemory(text)
           if (!result.replaced) {
-            console.warn("[vault] the plan instruction no longer carries the built-in file ban; the vault carve-out was appended instead")
+            console.warn("[vault] the plan instruction no longer carries the built-in file ban; the vault exception was appended instead")
           }
           return result.text
         }
@@ -103,27 +104,27 @@ export default Plugin.define({
       })
     })
 
-    // The start view rides in the system of every top-level model call,
-    // frozen on the session's first — and frozen again when it goes stale.
+    // The start view appears in the system of every top-level model call,
+    // captured on the session's first — and captured again when it goes stale.
     // A child's toolset loses the vault tools instead. The format read
-    // travels with the view.
+    // goes with the view.
     await ctx.session.hook("context", async (event) => {
       let state = tracker.peek(event.sessionID)
-      // A session frozen on a format notice re-reads the format on every
+      // A session whose snapshot is a format notice re-reads the format on every
       // model call: the migration runs in the session that asked for it,
-      // but the vault it unlocks is the one every other pane and tab froze
+      // but the vault it unlocks is the one every other pane and tab captured
       // against — without the re-read they would carry the notice, and
-      // their silence, for as long as they live. Unfreezing hands the next
-      // freeze below the real pockets. A current format pays nothing.
+      // say nothing, for as long as they live. Invalidating lets the next
+      // snapshot read the real pockets. A current format pays nothing.
       if (state !== undefined && formatBlocked(state.format)) {
         const now = await vault.format()
-        if (now !== state.format) unfreezeView(state)
+        if (now !== state.format) invalidateView(state)
       }
-      if (state === undefined || needsFreeze(state)) {
+      if (state === undefined || needsSnapshot(state)) {
         const facts = sessionFactsOf(await ctx.session.get({ sessionID: event.sessionID }))
         if (state === undefined) state = tracker.open(event.sessionID, isTopLevel(facts))
-        if (needsFreeze(state)) {
-          await frozenView(
+        if (needsSnapshot(state)) {
+          await snapshotView(
             state,
             () => vault.startView({ directory: facts.directory }),
             () => vault.format(),
@@ -137,7 +138,7 @@ export default Plugin.define({
       if (state.view !== undefined) event.system.push({ type: "text", text: state.view })
     })
 
-    // The work counter behind the nudge: completed calls of the session's
+    // The work counter behind the reminder: completed calls of the session's
     // own tools.
     await ctx.tool.hook("execute.after", (event) => {
       if (event.status !== "completed") return
@@ -145,43 +146,43 @@ export default Plugin.define({
       if (state !== undefined) noteToolCall(state, event.tool)
     })
 
-    // One nudge per session, at the moment the user closes it — or, with
-    // idleNudge on, the first time the session sits idle after that work.
+    // One reminder per session, at the moment the user closes it — or, with
+    // idleReminder on, the first time the session sits idle after that work.
     // Each path carries its own text: on the idle path nobody archives
     // anything, so a text about archiving would lie about the moment.
-    const nudge = async (sessionID: string, text: string, kind: string): Promise<void> => {
+    const reminder = async (sessionID: string, text: string, kind: string): Promise<void> => {
       const state = tracker.peek(sessionID)
-      if (state === undefined || !shouldNudge(state)) return
-      state.nudged = true
+      if (state === undefined || !shouldRemind(state)) return
+      state.reminded = true
       try {
         await ctx.session.synthetic({ sessionID, text })
       } catch (error) {
-        state.nudged = false
-        // An undelivered nudge must not look like a delivered one.
-        console.warn(`[vault] the ${kind} nudge was not delivered: ${errorText(error)}`)
+        state.reminded = false
+        // An undelivered reminder must not look like a delivered one.
+        console.warn(`[vault] the ${kind} reminder was not delivered: ${errorText(error)}`)
       }
     }
 
     const controller = new AbortController()
-    // The pump renews its subscription on its own: a dropped event stream
-    // must not take the archive nudge down with it until the next reload.
-    void pumpEvents({
+    // The subscription loop renews itself: a dropped event stream
+    // must not take the archive reminder down with it until the next reload.
+    void subscribeLoop({
       subscribe: () => ctx.event.subscribe({ types: ["session.archived", "session.deleted"], signal: controller.signal }),
       handle: async (event) => {
         if (event.type === "session.deleted") {
           tracker.forget(event.data.sessionID)
           return
         }
-        await nudge(event.data.sessionID, ARCHIVED_NUDGE_TEXT, "archive")
+        await reminder(event.data.sessionID, ARCHIVED_REMINDER_TEXT, "archive")
       },
       signal: controller.signal,
       log: (message) => console.warn(message),
       wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     })
 
-    if (ctx.options.idleNudge === true) {
+    if (ctx.options.idleReminder === true) {
       await ctx.session.hook("experimental.idle", async (event) => {
-        await nudge(event.sessionID, IDLE_NUDGE_TEXT, "idle")
+        await reminder(event.sessionID, IDLE_REMINDER_TEXT, "idle")
       })
     }
 

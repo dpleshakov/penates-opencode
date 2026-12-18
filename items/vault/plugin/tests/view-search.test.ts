@@ -4,7 +4,7 @@ import { join } from "node:path"
 import { test } from "node:test"
 
 import { POCKET_VIEW_LINES, START_VIEW_LINES, Vault, renderSearch, renderStartView, type WriteInput } from "../core/index.ts"
-import { fixture, refusal, stampRoot } from "./helpers.ts"
+import { fixture, refusal, markRoot } from "./helpers.ts"
 
 const entry: WriteInput = { pocket: "p", topic: "t", kind: "memory", text: "x", create: true }
 
@@ -37,7 +37,7 @@ test("the pocket view lists topics by recency with tags, summary and the recent 
   )
 })
 
-test("long lines are cut in a view, and the view itself has a ceiling", async (t) => {
+test("long lines are cut in a view, and the view itself has a limit", async (t) => {
   const { vault } = await fixture(t)
   const long = "word ".repeat(80).trim()
   await vault.write({ ...entry, text: long, summary: long })
@@ -64,7 +64,7 @@ test("the start view lists global one line per topic; entries stay in the full v
   assert.match(await vault.startView({ recent: 1 }), /^  - 2026-12-14 second entry$/m)
 })
 
-test("the start view names the pockets and keeps global under a ceiling", async (t) => {
+test("the start view names the pockets and keeps global under a limit", async (t) => {
   const { root, vault } = await fixture(t)
   for (const pocket of ["sandbox", "global", "penates"]) await vault.write({ ...entry, pocket, create: true })
   for (let i = 0; i < 45; i++) await vault.write({ ...entry, pocket: "global", topic: `topic-${String(i).padStart(2, "0")}`, text: `entry ${i}` })
@@ -87,7 +87,7 @@ test("an empty vault still renders a start view", async (t) => {
     [`# Vault (${root})`, "pockets: none yet", "", `## pocket "global" (${join(root, "global")}) — no topics yet`].join("\n"),
   )
   await mkdir(join(root, "global"))
-  await stampRoot(root)
+  await markRoot(root)
   assert.match(await vault.startView(), /^pockets: global$/m)
   assert.equal(await vault.pocketView("global"), `## pocket "global" (${join(root, "global")}) — no topics yet`)
 })
@@ -134,7 +134,7 @@ test("a hand-named topic file is seen even when its name is one the tool refuses
   const { root, vault } = await fixture(t)
   await mkdir(join(root, "p"), { recursive: true })
   await writeFile(join(root, "p", "my notes.md"), "---\nkind: docs\n---\n\n# Notes\n\nHand writing.\n")
-  await stampRoot(root)
+  await markRoot(root)
   const [topic] = await vault.listTopics("p")
   assert.equal(topic.topic, "my notes")
   assert.equal(topic.kind, "docs")

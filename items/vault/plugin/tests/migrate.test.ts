@@ -10,14 +10,14 @@ import { fileURLToPath } from "node:url"
 import {
   FORMAT_FILE,
   MigrationRefusal,
-  MigrationTorn,
+  MigrationInterrupted,
   Vault,
   buildMigration,
   hashTree,
   renderMigration,
   runMigration,
   scanSource,
-  serializeFormatStamp,
+  serializeFormatMarker,
   swapMigration,
   verifyMigration,
   verifyPlan,
@@ -156,7 +156,7 @@ test("a clean v1 vault scans into a plan without problems", async (t) => {
   assert.deepEqual(plan.problems, [])
   assert.equal(plan.pockets.length, 2)
   assert.equal(plan.droppedRegistrations.length, 2)
-  assert.equal(plan.stamp, false)
+  assert.equal(plan.marker, false)
 
   const global = plan.pockets.find((pocket) => pocket.source === "_global")
   assert.ok(global !== undefined)
@@ -184,11 +184,11 @@ test("a clean v1 vault scans into a plan without problems", async (t) => {
   assert.deepEqual(dropped, ["the path does not exist", "the pocket does not exist"])
 })
 
-test("a format stamp at the root is seen, not a problem", async (t) => {
-  const root = await flawed(t, (root) => writeFile(join(root, FORMAT_FILE), serializeFormatStamp(0)))
+test("a format marker at the root is seen, not a problem", async (t) => {
+  const root = await flawed(t, (root) => writeFile(join(root, FORMAT_FILE), serializeFormatMarker(0)))
   const plan = await scanSource(root, "2026-12-16")
   assert.deepEqual(plan.problems, [])
-  assert.equal(plan.stamp, true)
+  assert.equal(plan.marker, true)
 })
 
 test("the build produces a vault the tools read back, and the source stays untouched", async (t) => {
@@ -230,8 +230,8 @@ test("the build produces a vault the tools read back, and the source stays untou
     assert.ok(gone, `expected to be absent: ${missing}`)
   }
   assert.equal(await readFile(join(dest, "_dreams.md"), "utf8"), "# Dreams\n\n- 2026-12-10 03:00 — replayed five sessions\n")
-  // The build stamps itself: the tools read the destination without a hand.
-  assert.equal(await readFile(join(dest, FORMAT_FILE), "utf8"), serializeFormatStamp())
+  // The build marks itself: the tools read the destination without a hand.
+  assert.equal(await readFile(join(dest, FORMAT_FILE), "utf8"), serializeFormatMarker())
   const seeded = await realpath(join(root, "penates"))
   const meta = JSON.parse(await readFile(join(dest, "penates", "_pocket.json"), "utf8"))
   assert.deepEqual(meta, { remote: "github.com/me/penates", roots: { [seeded]: { count: 1, last: "2026-12-16" } } })
@@ -264,7 +264,7 @@ test("verify passes on a fresh migration and catches a corrupted one", async (t)
   assert.equal(broken.bodies, clean.bodies - 1)
 })
 
-test("the stronger verify catches a tampered body, dream log, metadata, an extra file and a missing stamp", async (t) => {
+test("the stronger verify catches a tampered body, dream log, metadata, an extra file and a missing marker", async (t) => {
   const { plan, dest } = await built(t)
   assert.deepEqual((await verifyPlan(plan, dest)).mismatches, [])
 
@@ -299,7 +299,7 @@ test("the stronger verify catches a tampered body, dream log, metadata, an extra
       async (dest) => await writeFile(join(dest, "global", "stray.md"), "# Stray\n"),
     ],
     [
-      "a stamp the build owes",
+      "a marker the build owes",
       /_vault\.json: expected by the plan, absent in the build/,
       async (dest) => await rm(join(dest, FORMAT_FILE)),
     ],
@@ -495,15 +495,15 @@ test("the swap moves the build in and reverses a failed second rename", async ()
   assert.deepEqual(calls, ["/vault → /vault.prev-2026-12-16", "/vault.prev-2026-12-16 → /vault"])
 })
 
-test("a swap whose rollback also fails throws torn, naming the backup", async () => {
+test("a swap whose rollback also fails throws MigrationInterrupted, naming the backup", async () => {
   let call = 0
   const failsAfterTheFirst = (from: string, to: string): Promise<void> =>
     ++call === 1 ? Promise.resolve() : Promise.reject(new Error("occupied"))
   await assert.rejects(swapMigration("/vault", "/vault.prev-2026-12-16", failsAfterTheFirst), (error: unknown) => {
-    assert.ok(error instanceof MigrationTorn, `expected MigrationTorn, got ${String(error)}`)
+    assert.ok(error instanceof MigrationInterrupted, `expected MigrationInterrupted, got ${String(error)}`)
     assert.match(error.message, /occupied/)
     assert.match(error.message, /\/vault\.prev-2026-12-16/)
-    assert.match(error.message, /the vault is torn; rename the backup back/)
+    assert.match(error.message, /the swap was interrupted; rename the backup back/)
     assert.match(error.message, /remove the verified build still sitting at \/vault\.new/)
     return true
   })
@@ -582,7 +582,7 @@ test("a migration swaps the vault in place: the backup sits beside, the tools re
   // The old layout sits in the backup, whole; the vault carries the new one.
   assert.deepEqual((await readdir(backup)).sort(), V1_LAYOUT)
   assert.deepEqual((await readdir(root)).sort(), ["_dreams.md", "_vault.json", "global", "penates"])
-  assert.equal(await readFile(join(root, FORMAT_FILE), "utf8"), serializeFormatStamp())
+  assert.equal(await readFile(join(root, FORMAT_FILE), "utf8"), serializeFormatMarker())
   // No build and no lock stay behind.
   assert.equal(await readdir(`${root}.new`).then(() => "present", () => "absent"), "absent")
   assert.equal(await readdir(`${root}.lock`).then(() => "present", () => "absent"), "absent")
@@ -601,13 +601,13 @@ test("a migration swaps the vault in place: the backup sits beside, the tools re
   assert.match(again.message, /nothing to migrate/)
 })
 
-test("a root stamped with format 0 declares the v1 layout and migrates", async (t) => {
+test("a root marked with format 0 declares the v1 layout and migrates", async (t) => {
   const root = await v1(t)
-  await writeFile(join(root, FORMAT_FILE), serializeFormatStamp(0))
+  await writeFile(join(root, FORMAT_FILE), serializeFormatMarker(0))
   const outcome = await vaultAt(root).migrate()
   assert.ok(outcome.kind === "migrated", `expected migrated, got ${outcome.kind}`)
   assert.deepEqual(outcome.plan.problems, [])
-  assert.equal(outcome.plan.stamp, true)
+  assert.equal(outcome.plan.marker, true)
   assert.equal(await new Vault({ root, wsl: false }).format(), "current")
 })
 
@@ -621,7 +621,7 @@ test("migrate refuses every state that is not a v1 layout, and writes nothing", 
 
   const currentRoot = await mkdtemp(join(tmpdir(), "vault-current-"))
   t.after(() => rm(currentRoot, { recursive: true, force: true }))
-  await writeFile(join(currentRoot, FORMAT_FILE), serializeFormatStamp())
+  await writeFile(join(currentRoot, FORMAT_FILE), serializeFormatMarker())
   const current = await vaultAt(currentRoot).migrate()
   assert.ok(current.kind === "refused")
   assert.equal(current.state, "current")
@@ -630,7 +630,7 @@ test("migrate refuses every state that is not a v1 layout, and writes nothing", 
   const newerRoot = await mkdtemp(join(tmpdir(), "vault-newer-"))
   t.after(() => rm(newerRoot, { recursive: true, force: true }))
   await mkdir(join(newerRoot, "global"))
-  await writeFile(join(newerRoot, FORMAT_FILE), serializeFormatStamp(2))
+  await writeFile(join(newerRoot, FORMAT_FILE), serializeFormatMarker(2))
   const newer = await vaultAt(newerRoot).migrate()
   assert.ok(newer.kind === "refused")
   assert.equal(newer.state, "newer")
@@ -688,16 +688,16 @@ test("a foreign directory at <root>.new is refused, not removed", async (t) => {
 })
 
 test("an absent root beside a backup refuses with the recovery named", async (t) => {
-  const parent = await mkdtemp(join(tmpdir(), "vault-torn-"))
+  const parent = await mkdtemp(join(tmpdir(), "vault-interrupted-"))
   t.after(() => rm(parent, { recursive: true, force: true }))
-  // A swap that died between its two renames: the vault path holds nothing,
+  // A swap that stopped between its two renames: the vault path holds nothing,
   // the backup sits beside it.
   const root = join(parent, "vault")
   await mkdir(`${root}.prev-2026-12-16`, { recursive: true })
   const outcome = await vaultAt(root).migrate()
   assert.ok(outcome.kind === "refused")
-  assert.equal(outcome.state, "torn")
-  assert.match(outcome.message, /died between its two renames/)
+  assert.equal(outcome.state, "interrupted")
+  assert.match(outcome.message, /stopped between its two renames/)
   assert.match(outcome.message, /rename the backup back to the vault path by hand/)
 })
 

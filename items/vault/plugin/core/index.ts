@@ -6,9 +6,9 @@
 
 export type { Entry, TopicInfo } from "./document.ts"
 export type {
-  DreamProgram,
+  DreamBrief,
   DreamSelection,
-  DreamStamp,
+  DreamLogEntry,
   DreamTopicRef,
   SessionRow,
 } from "./dream.ts"
@@ -16,14 +16,14 @@ export {
   DREAMS_FILE,
   DREAM_LOG_TEMPLATE,
   dreamSourceIds,
-  formatStamp,
+  formatTimestamp,
   lastDream,
-  parseDreamStamps,
-  renderDreamProgram,
+  parseDreamLog,
+  renderDreamBrief,
   selectDreamSessions,
-  serializeStamp,
-  stampMillis,
-  stampTime,
+  serializeDreamEntry,
+  dreamEntryMillis,
+  dreamEntryTime,
 } from "./dream.ts"
 export type { LockOptions } from "./fs.ts"
 export type { FormatRead, FormatState } from "./format.ts"
@@ -33,16 +33,16 @@ export {
   classifyFormat,
   formatMessage,
   formatNotice,
-  parseFormatStamp,
+  parseFormatMarker,
   readFormatState,
-  serializeFormatStamp,
-  writeFormatStamp,
+  serializeFormatMarker,
+  writeFormatMarker,
 } from "./format.ts"
 export type { MigrateOutcome, Plan, SourceHash, VerifyResult } from "./migrate.ts"
 export {
   errorText,
   MigrationRefusal,
-  MigrationTorn,
+  MigrationInterrupted,
   buildMigration,
   hashTree,
   renderMigration,

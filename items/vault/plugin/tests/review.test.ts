@@ -26,7 +26,7 @@ test("review marks what a machine can see in the files", async (t) => {
   )
   await writeFile(
     join(root, "global", "soon.md"),
-    "---\nkind: todo\nexpires: soon\n---\n\n- 2026-12-10 a todo that never dies\n",
+    "---\nkind: todo\nexpires: soon\n---\n\n- 2026-12-10 a todo that never expires\n",
   )
   await writeFile(join(root, "global", "broken.md"), "---\nkind: memory\n@broken\n")
   await writeFile(join(root, "global", "bare.md"), "no header at all\n\n- 2026-12-11 an entry\n  - a list item inside the entry\n")
@@ -50,7 +50,7 @@ function message(topic: string, summaries: string[]): string {
   return `expected a topic-without-summary finding for ${topic}, got ${summaries.join("; ")}`
 }
 
-test("twin pockets: one remote, or one name a prefix of another", async (t) => {
+test("duplicate pockets: one remote, or one name a prefix of another", async (t) => {
   const { root, vault } = await fixture(t)
   await vault.write({ pocket: "penates", topic: "t", kind: "memory", text: "first", create: true })
   await vault.write({ pocket: "penates-kit", topic: "t", kind: "memory", text: "first", create: true })
@@ -58,21 +58,21 @@ test("twin pockets: one remote, or one name a prefix of another", async (t) => {
   await writeFile(join(root, "penates", "_pocket.json"), '{\n  "remote": "git@github.com:me/penates",\n  "roots": {}\n}\n')
   await writeFile(join(root, "penates-kit", "_pocket.json"), '{\n  "remote": "git@github.com:me/penates",\n  "roots": {}\n}\n')
   const findings = await vault.review()
-  const twins = findings.filter((finding) => finding.code === "twin-pockets")
+  const duplicates = findings.filter((finding) => finding.code === "duplicate-pockets")
   // The shared remote covers the pair; the prefix is not marked twice.
-  assert.deepEqual(twins.map((finding) => finding.message), [
-    'twin pockets "penates" and "penates-kit" share the remote git@github.com:me/penates',
+  assert.deepEqual(duplicates.map((finding) => finding.message), [
+    'duplicate pockets "penates" and "penates-kit" share the remote git@github.com:me/penates',
   ])
 })
 
-test("a name-prefix pair without remotes is marked as twins", async (t) => {
+test("a name-prefix pair without remotes is marked as duplicates", async (t) => {
   const { vault } = await fixture(t)
   await vault.write({ pocket: "alpha", topic: "t", kind: "memory", text: "first", create: true })
   await vault.write({ pocket: "alpha-two", topic: "t", kind: "memory", text: "first", create: true })
   await vault.write({ pocket: "beta", topic: "t", kind: "memory", text: "first", create: true })
   const findings = await vault.review()
-  const twins = findings.filter((finding) => finding.code === "twin-pockets")
-  assert.deepEqual(twins.map((finding) => finding.message), ['twin pockets: "alpha" is a name-prefix of "alpha-two"'])
+  const duplicates = findings.filter((finding) => finding.code === "duplicate-pockets")
+  assert.deepEqual(duplicates.map((finding) => finding.message), ['duplicate pockets: "alpha" is a name-prefix of "alpha-two"'])
 })
 
 function fabricatedTopic(pocket: string, n: number): TopicInfo {
@@ -87,7 +87,7 @@ function fabricatedTopic(pocket: string, n: number): TopicInfo {
   }
 }
 
-test("views over the ceilings are measured at the settings the tools render", () => {
+test("views over the limits are measured at the settings the tools render", () => {
   const bundles: ReviewPocket[] = [
     { pocket: "big", directory: "/v/big", topics: Array.from({ length: 210 }, (_, n) => fabricatedTopic("big", n)), meta: null },
     { pocket: "global", directory: "/v/global", topics: Array.from({ length: 50 }, (_, n) => fabricatedTopic("global", n)), meta: null },
@@ -95,8 +95,8 @@ test("views over the ceilings are measured at the settings the tools render", ()
   const findings = reviewFindings({ root: "/v", pockets: bundles, today: "2026-12-14" })
   const sizes = findings.filter((finding) => finding.code === "view-size")
   assert.equal(sizes.length, 2)
-  assert.match(sizes[0].message, /the view of pocket "big" is 211 lines, over the 200-line ceiling/)
-  assert.match(sizes[1].message, /the start view is 54 lines, over the 40-line ceiling/)
+  assert.match(sizes[0].message, /the view of pocket "big" is 211 lines, over the 200-line limit/)
+  assert.match(sizes[1].message, /the start view is 54 lines, over the 40-line limit/)
 })
 
 test("the review reads clean or lists findings", () => {

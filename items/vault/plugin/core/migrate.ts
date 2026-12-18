@@ -6,7 +6,7 @@
  * a backup.
  *
  * The source is only ever read; every run hashes it before and after to
- * prove that. The build writes a fresh directory and stamps it with the
+ * prove that. The build writes a fresh directory and marks it with the
  * current format, so the tools read migrated files back without special
  * cases. The swap renames the old root to `<root>.prev-<day>` and moves the
  * build into its place; a failed second rename is reversed. `Vault.migrate`
@@ -15,8 +15,8 @@
  * them.
  *
  * Refusals and read errors return as `refused` outcomes, never as throws —
- * the one exception is a swap that tore the vault and could not roll back:
- * `MigrationTorn`, because a refused outcome would promise "nothing was
+ * the one exception is a swap that stopped mid-way and could not roll back:
+ * `MigrationInterrupted`, because a refused outcome would promise "nothing was
  * written", and that state is exactly the promise broken.
  */
 
@@ -27,7 +27,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from "node:pat
 
 import { type TopicInfo } from "./document.ts"
 import { DREAMS_FILE } from "./dream.ts"
-import { FORMAT_FILE, VAULT_FORMAT, formatMessage, readFormatState, writeFormatStamp, type FormatRead, type FormatState } from "./format.ts"
+import { FORMAT_FILE, VAULT_FORMAT, formatMessage, readFormatState, writeFormatMarker, type FormatRead, type FormatState } from "./format.ts"
 import { createHeader, getHeader, parseDocument, serializeDocument } from "./frontmatter.ts"
 import { isFile, isMissing, readText } from "./fs.ts"
 import { detectWsl, folderRoot, gitRoot, normalizeRemote } from "./git.ts"
@@ -40,7 +40,7 @@ const GLOBAL_NAME = "global"
 /** The only subdirectories a v1 pocket has; their names are the kinds. */
 const KIND_DIRS = ["memory", "todo", "docs"] as const
 /** Marks a directory as this module's half-built tree, from its first file
- * to the stamp: a run removes only builds carrying it, never a foreign
+ * to the format marker: a run removes only builds carrying it, never a foreign
  * directory that happens to sit at `<root>.new`. */
 const BUILD_MARKER = "_migrate-build.json"
 
@@ -52,14 +52,14 @@ export class MigrationRefusal extends Error {
   }
 }
 
-/** The swap died between its renames and the rollback could not put the old
+/** The swap stopped between its renames and the rollback could not put the old
  * layout back: the old tree sits in the backup while the vault path holds
  * nothing. Thrown, not returned — a `refused` outcome would say "nothing
  * was written", and this state breaks that promise. */
-export class MigrationTorn extends Error {
+export class MigrationInterrupted extends Error {
   constructor(message: string) {
     super(message)
-    this.name = "MigrationTorn"
+    this.name = "MigrationInterrupted"
   }
 }
 
@@ -133,8 +133,8 @@ export interface Plan {
   pockets: PocketPlan[]
   dreams: string | null
   registry: boolean
-  /** The root carries a format stamp — an older one names the v1 layout. */
-  stamp: boolean
+  /** The root carries a format marker — an older one names the v1 layout. */
+  marker: boolean
   droppedRegistrations: DroppedRegistration[]
   problems: Problem[]
   /** Files the source holds, as the source hash counted them. */
@@ -158,7 +158,7 @@ export async function scanSource(root: string, day: string = formatDate(new Date
     pockets: [],
     dreams: null,
     registry: false,
-    stamp: false,
+    marker: false,
     droppedRegistrations: [],
     problems: [],
     files: 0,
@@ -177,8 +177,8 @@ export async function scanSource(root: string, day: string = formatDate(new Date
       continue
     }
     if (entry.isFile() && entry.name === FORMAT_FILE) {
-      // The layout stamp: data for the format gate, not for any pocket.
-      plan.stamp = true
+      // The layout marker: data for the format gate, not for any pocket.
+      plan.marker = true
       continue
     }
     plan.problems.push({ where: entry.name, what: "unknown file at the vault root" })
@@ -439,7 +439,7 @@ function matchLines(plan: Plan, pocket: PocketPlan): void {
 }
 
 /**
- * Builds the plan into a fresh directory and stamps it with the current
+ * Builds the plan into a fresh directory and marks it with the current
  * format. The source is never touched; `_dreams.md` is copied as is;
  * `INDEX.md`, `vault.json` and `_paths.json` are left behind. Refuses when
  * the scan still carries problems or the destination overlaps the source.
@@ -464,7 +464,7 @@ export async function buildMigration(plan: Plan, destination: string): Promise<v
   }
   await mkdir(resolve(destination), { recursive: true })
   try {
-    // The marker goes down first: from this moment the tree is a build
+    // The build marker goes down first: from this moment the tree is a build
     // this module owns and may clear, whatever fails below.
     await writeFile(join(dest, BUILD_MARKER), `${JSON.stringify({ "migration-build": plan.day })}\n`, "utf8")
     for (const pocket of plan.pockets) {
@@ -491,9 +491,9 @@ export async function buildMigration(plan: Plan, destination: string): Promise<v
       }
     }
     if (plan.dreams !== null) await copyFile(plan.dreams, join(dest, DREAMS_FILE))
-    // The stamp goes down last: a tree the build leaves behind reads as
+    // The format marker goes down last: a tree the build leaves behind reads as
     // current, whatever later failed above it.
-    await writeFormatStamp(dest)
+    await writeFormatMarker(dest)
     await rm(join(dest, BUILD_MARKER))
   } catch (error) {
     // The destination was empty when the run took it; a failed run leaves
@@ -521,7 +521,7 @@ export interface VerifyResult {
  * Checks the built vault against the plan, stronger than a human eye: every
  * old INDEX line reproduced as a view, every body byte for byte as the core
  * reads it, the dream log byte for byte, each pocket's metadata equal to the
- * plan, and the file set exactly what the plan names — the stamp included,
+ * plan, and the file set exactly what the plan names — the marker included,
  * nothing besides.
  */
 export async function verifyPlan(plan: Plan, destination: string): Promise<VerifyResult> {
@@ -625,7 +625,7 @@ export async function verifyPlan(plan: Plan, destination: string): Promise<Verif
       result.bodies++
     }
   }
-  // The whole tree: exactly the files the plan names, the stamp included.
+  // The whole tree: exactly the files the plan names, the marker included.
   const built = new Set<string>()
   await collectFiles(destination, built)
   for (const file of built) if (!expected.has(file)) result.mismatches.push(`${file}: in the build, not named by the plan`)
@@ -689,11 +689,11 @@ async function collectFiles(root: string, into: Set<string>): Promise<void> {
 }
 
 /**
- * Moves the built tree into place: the old root steps aside as the backup,
+ * Moves the built tree into place: the old root moves aside as the backup,
  * the build takes its path. A failed second rename is reversed — the vault
  * keeps its old path and its old content whatever happens; a rollback that
- * also fails is `MigrationTorn`, the one state neither this module nor any
- * code can repair. Between the two renames the vault path briefly holds
+ * also fails is `MigrationInterrupted`, the one state neither this module
+ * nor any code can repair. Between the two renames the vault path briefly holds
  * nothing; lockless readers can see that gap. Pure: the renames are
  * injected, so a test can run it against a table.
  */
@@ -709,9 +709,9 @@ export async function swapMigration(
     try {
       await rename(backup, root)
     } catch (rollback) {
-      throw new MigrationTorn(
+      throw new MigrationInterrupted(
         `the swap failed (${errorText(error)}) and its rollback failed too (${errorText(rollback)}): ` +
-          `the old layout sits at ${backup} while the vault path ${root} holds nothing — the vault is torn; ` +
+          `the old layout sits at ${backup} while the vault path ${root} holds nothing — the swap was interrupted; ` +
           `rename the backup back to ${root} by hand, then remove the verified build still sitting at ${root}.new`,
       )
     }
@@ -741,20 +741,20 @@ export type MigrateOutcome =
   | { kind: "migrated"; plan: Plan; hash: SourceHash; backup: string; verify: VerifyResult }
 
 /** Why the run refuses a root: a word for every state that is not a v1
- * layout. `older` is not among them — a stamp naming format 0 declares the
+ * layout. `older` is not among them — a marker naming format 0 declares the
  * very layout this run migrates, and the scan decides what the root holds. */
 function migrateRefusal(read: FormatRead): string {
   switch (read.state) {
-    case "torn":
+    case "interrupted":
       return formatMessage(read)
     case "fresh":
-      return `the vault root is fresh — empty or absent; nothing to migrate, the first write stamps it as format ${VAULT_FORMAT}`
+      return `the vault root is fresh — empty or absent; nothing to migrate, the first write marks it as format ${VAULT_FORMAT}`
     case "current":
       return `the vault already carries format ${VAULT_FORMAT} — nothing to migrate`
     case "newer":
       return `the vault carries a format newer than this tool's format ${VAULT_FORMAT} — update the plugin item instead; migration does not run`
     default:
-      return "the vault root holds files, carries no readable format stamp, and shows no v1 layout either — the user decides what this root is; migration does not run"
+      return "the vault root holds files, carries no readable format marker, and shows no v1 layout either — the user decides what this root is; migration does not run"
   }
 }
 
@@ -765,11 +765,11 @@ function migrateRefusal(read: FormatRead): string {
  * the source again, and swap. A verify failure or a changed hash discards
  * the build and leaves the vault untouched; a foreign tree at the build
  * path, a backup left by an earlier run today, and every read error the
- * pass hits refuse as outcomes. The one throw that escapes is a torn swap
- * the rollback could not repair — `MigrationTorn`, which the caller
- * renders as text. A dry run removes nothing: it names what it found. The
- * caller holds the root's lock for the whole pass; the state here is read
- * under it.
+ * pass hits refuse as outcomes. The one throw that escapes is an
+ * interrupted swap the rollback could not repair — `MigrationInterrupted`,
+ * which the caller renders as text. A dry run removes nothing: it names
+ * what it found. The caller holds the root's lock for the whole pass; the
+ * state here is read under it.
  *
  * `hash` and `verify` are seams a test drives: a table can force the
  * discard path that production never reaches honestly. Production callers
@@ -868,9 +868,9 @@ export async function runMigration(
     await swapMigration(at, backup, rename)
     return { kind: "migrated", plan, hash, backup, verify: verified }
   } catch (error) {
-    // A torn vault is thrown past the catch: the refused rendering would
+    // An interrupted vault is thrown past the catch: the refused rendering would
     // promise "nothing was written", and this state breaks that promise.
-    if (error instanceof MigrationTorn) throw error
+    if (error instanceof MigrationInterrupted) throw error
     if (built) await rm(build, { recursive: true, force: true }).catch(() => {})
     return { kind: "refused", root: at, state: state.state, message: `${at}: ${errorText(error)}` }
   }
@@ -890,7 +890,7 @@ async function inspectStuck(build: string): Promise<"own" | "foreign" | null> {
 }
 
 /** The report for an outcome: what happened, what exists now, what to do
- * next. The CLI prints the lines; the tool hands them to the agent. */
+ * next. The CLI prints the lines; the tool returns them to the agent. */
 export function renderMigration(outcome: MigrateOutcome): string[] {
   switch (outcome.kind) {
     case "refused":
@@ -994,7 +994,7 @@ function renderScan(plan: Plan, title: string, footer: string[]): string[] {
   const rootNotes = [
     plan.dreams !== null ? `${DREAMS_FILE} copied as is` : `no ${DREAMS_FILE}`,
     plan.registry ? "_paths.json dropped" : "no _paths.json",
-    plan.stamp ? `a format stamp is present (${FORMAT_FILE})` : `no format stamp (${FORMAT_FILE})`,
+    plan.marker ? `a format marker is present (${FORMAT_FILE})` : `no format marker (${FORMAT_FILE})`,
   ]
   out.push(`vault root: ${rootNotes.join("; ")}`)
   for (const drop of plan.droppedRegistrations) out.push(`  registration dropped: ${drop.path} → ${drop.key} (${drop.why})`)

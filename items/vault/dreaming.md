@@ -24,7 +24,7 @@ prose work on the topic files by the paths the views print; the files are
 plain Markdown with a flat header, and a file a hand leaves well-formed
 stays a file the tool can write into.
 
-1. Print the program: call `vault.dream` with no arguments. It shows the
+1. Print the brief: call `vault.dream` with no arguments. It shows the
    last dream's date and what it did, the top-level sessions closed
    (archived) since it, the sessions still open without /done, the topics
    whose header says updated since the last dream, and the review findings.
@@ -39,11 +39,11 @@ stays a file the tool can write into.
    vault seems to miss what the title promises; skim the rest.
 4. Judge the open sessions. A listing is not work: a session still in
    flight is usually left alone, and an abandoned one is mined like a
-   closed one. The program only shows them — the decision is yours, and it
+   closed one. The brief only shows them — the decision is yours, and it
    is recorded in the report.
 5. Reconcile — contradictions supersede in place; overlapping entries
    merge; porridge — many entries competing for one meaning — collapses
-   into one. Twin pockets the review marks are your judgment: joined by
+   into one. Duplicate pockets the review marks are your judgment: joined by
    rewriting into one of them, never by renaming directories.
 6. Distill — what turned canonical shrinks to gist: the undated core on
    top of the topic file, dated events below — prose surgery on the file
@@ -52,11 +52,11 @@ stays a file the tool can write into.
    `summary`.
 7. Forget — a topic this dream did not re-date either matters — rewrite it
    — or is noise — delete it. Expired todos: confirm by renewing the
-   expires date, or bury. A dream that only adds is not a dream — end at
+   expires date, or delete the todo. A dream that only adds is not a dream — end at
    the same mass or lighter.
 8. Touch only the vault — never repositories or instruction files.
-9. Stamp the dream: call `vault.dream` with `done` set to one line on what
-   the dream did. The stamp carries this session's id, so the next dream
+9. Close the dream: call `vault.dream` with `done` set to one line on what
+   the dream did. The log entry carries this session's id, so the next dream
    does not list this session as work.
 
 Finish with a report: sessions replayed and deep-read, entries written,

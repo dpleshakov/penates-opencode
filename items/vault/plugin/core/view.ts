@@ -1,14 +1,14 @@
 /**
  * The two views a session reads: the start view (the `global` pocket and the
- * list of pockets) and the view of one pocket. Both are text with a ceiling
- * in lines; what the ceiling cuts is announced, never hidden.
+ * list of pockets) and the view of one pocket. Both are text with a limit
+ * in lines; what the limit cuts is announced, never hidden.
  */
 
 import { entryHead, type TopicInfo } from "./document.ts"
 import type { PocketHint } from "./pocket.ts"
 
 export interface ViewOptions {
-  /** Ceiling for the whole text, the truncation note included. */
+  /** Limit for the whole text, the truncation note included. */
   maxLines?: number
   /** Entries shown per topic, the newest ones; the start view defaults to
    * zero, the pocket view to `RECENT_ENTRIES`. */
@@ -62,7 +62,7 @@ export function renderPocketView(
   const lines = [`## pocket "${pocket}" (${directory}) — ${count}`]
   for (const topic of sortTopics(topics)) {
     lines.push(`- ${topic.topic}${tags(topic, today)} — ${clip(topic.summaryText ?? "(no summary)")}`)
-    // Zero asks for no entries; slice(-0) would hand back the whole list.
+    // Zero asks for no entries; slice(-0) would return the whole list.
     const shown = recent > 0 ? topic.entries.slice(-recent) : []
     for (const entry of shown) {
       lines.push(`  - ${entry.date} ${clip(entryHead(entry)) || "…"}`)

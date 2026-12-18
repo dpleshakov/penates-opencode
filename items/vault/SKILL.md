@@ -43,7 +43,7 @@ well-formed stays a file the tool can write into — but memory itself always
 lands through the tool.
 
 Choose the pocket by name; the hint names the likeliest one, the full list is
-in the view. An unknown pocket is refused with the spellings that exist;
+in the view. An unknown pocket is refused with the names that exist;
 `create: true` is passed only when starting a pocket deliberately. `global`
 is for what holds across projects.
 
@@ -53,14 +53,14 @@ kind is the topic file's fate:
   directions, observations of external systems.
 - `docs` — maintained: a document for an undocumented area, kept correct over
   time, not a log of events.
-- `todo` — dies: agreements waiting to be built, buried by their `expires`
+- `todo` — expires: agreements waiting to be built, removed on their `expires`
   date; a working draft carries `status: draft` until it is agreed away.
 
 Current state is never stored. Two questions gate every status note: can the
 repository show it — `git status`, backlog, task files, CHANGELOG? Then it
 belongs there. Will a later session act on it? If not, it is not written. The
 rare fact that passes both tests — invisible to the repository, needed
-later — rides in `todo` with an `expires` date, never in `memory`.
+later — is kept in `todo` with an `expires` date, never in `memory`.
 
 Rules of form:
 
@@ -105,9 +105,9 @@ the notice.
 
 ## Review
 
-`vault.review` marks what a machine can see: expired todos, twin pockets,
+`vault.review` marks what a machine can see: expired todos, duplicate pockets,
 topics without a summary, files whose header the tools cannot read, views
-grown over their ceilings. Run it when the user asks or the vault feels
+grown over their limits. Run it when the user asks or the vault feels
 stale. It never decides — merging, rewriting and deleting what it finds are
 the dream's judgment.
 
@@ -116,8 +116,8 @@ the dream's judgment.
 The dream — the periodic consolidation of the whole vault: replay the
 sessions since the last dream, reconcile, distill, forget. It is started only
 by the user — the `/dreaming` command, a schedule, or an explicit ask; a
-session never starts a dream on its own initiative. The program is
-`vault.dream` with no arguments; the stamp that closes a dream is
+session never starts a dream on its own initiative. The brief is
+`vault.dream` with no arguments; the log entry that closes a dream is
 `vault.dream` with `done` set. When asked to dream, follow the dreamer's
 brief: the `/dreaming` command file. Dreams touch only the vault — never
 repositories or instruction files.

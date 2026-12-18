@@ -1,7 +1,7 @@
 /**
  * The mechanical review of the vault: what a machine can see without
- * deciding anything — expired todos, twin pockets, files that disagree with
- * their representation, views grown over the ceilings. It only marks; what
+ * deciding anything — expired todos, duplicate pockets, files that disagree with
+ * their representation, views grown over the limits. It only marks; what
  * to merge, rewrite or delete is the dream's judgment.
  */
 
@@ -16,7 +16,7 @@ export type ReviewCode =
   | "unreadable-expires"
   | "topic-without-summary"
   | "unreadable-header"
-  | "twin-pockets"
+  | "duplicate-pockets"
   | "view-size"
 
 export interface ReviewFinding {
@@ -59,9 +59,9 @@ function topicFindings(bundle: ReviewPocket, today: string): ReviewFinding[] {
   return findings
 }
 
-/** Twin pockets: two names for one project waiting to confuse the hint and
+/** Duplicate pockets: two names for one project waiting to confuse the hint and
  * the search. The remote is exact; the prefix is a mechanical suspicion. */
-function twinFindings(pockets: readonly ReviewPocket[]): ReviewFinding[] {
+function duplicateFindings(pockets: readonly ReviewPocket[]): ReviewFinding[] {
   const findings: ReviewFinding[] = []
   for (let one = 0; one < pockets.length; one++) {
     for (let two = one + 1; two < pockets.length; two++) {
@@ -70,16 +70,16 @@ function twinFindings(pockets: readonly ReviewPocket[]): ReviewFinding[] {
       const remote = first.meta?.remote
       if (remote && second.meta?.remote === remote) {
         findings.push({
-          code: "twin-pockets",
-          message: `twin pockets "${first.pocket}" and "${second.pocket}" share the remote ${remote}`,
+          code: "duplicate-pockets",
+          message: `duplicate pockets "${first.pocket}" and "${second.pocket}" share the remote ${remote}`,
         })
         continue
       }
       const [small, large] = first.pocket.length <= second.pocket.length ? [first, second] : [second, first]
       if (large.pocket.startsWith(small.pocket)) {
         findings.push({
-          code: "twin-pockets",
-          message: `twin pockets: "${small.pocket}" is a name-prefix of "${large.pocket}"`,
+          code: "duplicate-pockets",
+          message: `duplicate pockets: "${small.pocket}" is a name-prefix of "${large.pocket}"`,
         })
       }
     }
@@ -97,7 +97,7 @@ function sizeFindings(input: ReviewInput): ReviewFinding[] {
     const view = renderPocketView(bundle.pocket, bundle.directory, bundle.topics, input.today, RECENT_ENTRIES)
     const lines = view.split("\n").length
     if (lines > POCKET_VIEW_LINES) {
-      findings.push({ code: "view-size", message: `the view of pocket "${bundle.pocket}" is ${lines} lines, over the ${POCKET_VIEW_LINES}-line ceiling` })
+      findings.push({ code: "view-size", message: `the view of pocket "${bundle.pocket}" is ${lines} lines, over the ${POCKET_VIEW_LINES}-line limit` })
     }
   }
   const global = input.pockets.find((bundle) => bundle.pocket === "global")
@@ -110,7 +110,7 @@ function sizeFindings(input: ReviewInput): ReviewFinding[] {
     )
     const lines = view.split("\n").length
     if (lines > START_VIEW_LINES) {
-      findings.push({ code: "view-size", message: `the start view is ${lines} lines, over the ${START_VIEW_LINES}-line ceiling` })
+      findings.push({ code: "view-size", message: `the start view is ${lines} lines, over the ${START_VIEW_LINES}-line limit` })
     }
   }
   return findings
@@ -122,7 +122,7 @@ function sizeFindings(input: ReviewInput): ReviewFinding[] {
 export function reviewFindings(input: ReviewInput): ReviewFinding[] {
   const findings: ReviewFinding[] = []
   for (const bundle of input.pockets) findings.push(...topicFindings(bundle, input.today))
-  findings.push(...twinFindings(input.pockets))
+  findings.push(...duplicateFindings(input.pockets))
   findings.push(...sizeFindings(input))
   return findings
 }

@@ -28,7 +28,7 @@ export function detectWsl(read: () => string | null = readProcVersion): boolean 
 
 /**
  * Canonical native form of a path: POSIX on unix, drive form on Windows.
- * Under WSL, Windows spellings of the same folder map onto the mounts.
+ * Under WSL, Windows forms of the same folder map onto the mounts.
  */
 export function canon(raw: string, options: { home: string; wsl: boolean }): string {
   let s = raw.trim()
@@ -54,7 +54,7 @@ async function git(args: string[], cwd: string): Promise<string | null> {
 
 /**
  * The root of the git checkout the directory belongs to, or null outside
- * git. A linked worktree maps to its main checkout, so both spellings of
+ * git. A linked worktree maps to its main checkout, so both forms of
  * one repository weigh the same. The result is a real path.
  */
 export async function gitRoot(directory: string, options: { home: string; wsl: boolean }): Promise<string | null> {

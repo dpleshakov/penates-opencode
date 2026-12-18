@@ -2,8 +2,8 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 
 import {
-  ARCHIVED_NUDGE_TEXT,
-  IDLE_NUDGE_TEXT,
+  ARCHIVED_REMINDER_TEXT,
+  IDLE_REMINDER_TEXT,
   MUTATING_TOOLS,
   OPEN_FORMATS,
   RESUBSCRIBE_MS,
@@ -12,22 +12,22 @@ import {
   SessionTracker,
   VAULT_TOOL_IDS,
   formatBlocked,
-  frozenView,
+  snapshotView,
   guardVaultCall,
-  needsFreeze,
+  needsSnapshot,
   noteToolCall,
   noteVaultResult,
-  pumpEvents,
+  subscribeLoop,
   removeVaultTools,
-  shouldNudge,
-  unfreezeView,
+  shouldRemind,
+  invalidateView,
   type SessionState,
   type VaultEvent,
 } from "../hooks.ts"
 import { TOOL_SPECS } from "../adapter.ts"
 import { VaultError } from "../core/index.ts"
 
-test("the vault tools leave a child session's toolset, in both spellings, and only them", () => {
+test("the vault tools leave a child session's toolset, in both forms, and only them", () => {
   const tools: Record<string, unknown> = {
     read: {},
     edit: {},
@@ -58,7 +58,7 @@ test("a state opens once per session and keeps its kind", () => {
   assert.equal(tracker.peek("ses_2"), undefined)
 })
 
-test("the frozen view computes once and never shifts; the format read travels with it", async () => {
+test("the snapshot view computes once and never shifts; the format read goes with it", async () => {
   const tracker = new SessionTracker()
   const state = tracker.open("ses_1", true)
   let views = 0
@@ -68,32 +68,32 @@ test("the frozen view computes once and never shifts; the format read travels wi
     formats++
     return "legacy" as const
   }
-  assert.equal(await frozenView(state, compute, format), "view 1")
-  assert.equal(await frozenView(state, compute, format), "view 1")
+  assert.equal(await snapshotView(state, compute, format), "view 1")
+  assert.equal(await snapshotView(state, compute, format), "view 1")
   assert.equal(state.view, "view 1")
   assert.equal(state.format, "legacy")
   assert.equal(formats, 1)
 })
 
-test("a migrated session's view unfreezes with its format read; the counters stay", () => {
-  const state: SessionState = { topLevel: true, view: "the format notice", format: "legacy", wrote: false, nudged: false, mutating: 2, shells: 0 }
-  unfreezeView(state)
+test("a migrated session's view invalidates with its format read; the counters stay", () => {
+  const state: SessionState = { topLevel: true, view: "the format notice", format: "legacy", wrote: false, reminded: false, mutating: 2, shells: 0 }
+  invalidateView(state)
   assert.equal(state.view, undefined)
   assert.equal(state.format, undefined)
   assert.equal(state.mutating, 2)
 })
 
 test("a view is owed to a top-level session without one; a child never owes one", () => {
-  const opened: SessionState = { topLevel: true, wrote: false, nudged: false, mutating: 0, shells: 0 }
-  assert.equal(needsFreeze(undefined), false)
-  assert.equal(needsFreeze(opened), true)
-  assert.equal(needsFreeze({ ...opened, view: "the notice" }), false)
+  const opened: SessionState = { topLevel: true, wrote: false, reminded: false, mutating: 0, shells: 0 }
+  assert.equal(needsSnapshot(undefined), false)
+  assert.equal(needsSnapshot(opened), true)
+  assert.equal(needsSnapshot({ ...opened, view: "the notice" }), false)
   const child: SessionState = { ...opened, topLevel: false }
-  assert.equal(needsFreeze(child), false)
-  // The call after a migration unfroze the view owes one again.
+  assert.equal(needsSnapshot(child), false)
+  // The call after a migration invalidated the view owes one again.
   const migrated: SessionState = { ...opened, view: "the notice", format: "legacy" }
-  unfreezeView(migrated)
-  assert.equal(needsFreeze(migrated), true)
+  invalidateView(migrated)
+  assert.equal(needsSnapshot(migrated), true)
 })
 
 test("tool calls count: edit, write, patch mutate; shell piles up; the rest do not", () => {
@@ -109,38 +109,38 @@ test("tool calls count: edit, write, patch mutate; shell piles up; the rest do n
   assert.equal(SHELL_TOOL, "shell")
 })
 
-test("the nudge decision: one per session, only after real work, only unwritten, never on a locked format", () => {
-  const base = (): SessionState => ({ topLevel: true, wrote: false, nudged: false, mutating: 0, shells: 0 })
-  assert.equal(shouldNudge(undefined), false)
-  assert.equal(shouldNudge(base()), false)
+test("the reminder decision: one per session, only after real work, only unwritten, never on a locked format", () => {
+  const base = (): SessionState => ({ topLevel: true, wrote: false, reminded: false, mutating: 0, shells: 0 })
+  assert.equal(shouldRemind(undefined), false)
+  assert.equal(shouldRemind(base()), false)
   const oneEdit = base()
   oneEdit.mutating = 1
-  assert.equal(shouldNudge(oneEdit), true)
+  assert.equal(shouldRemind(oneEdit), true)
   const shellsOnly = base()
   shellsOnly.shells = SHELL_CALLS - 1
-  assert.equal(shouldNudge(shellsOnly), false)
+  assert.equal(shouldRemind(shellsOnly), false)
   shellsOnly.shells = SHELL_CALLS
-  assert.equal(shouldNudge(shellsOnly), true)
+  assert.equal(shouldRemind(shellsOnly), true)
   const child: SessionState = { ...oneEdit, topLevel: false }
-  assert.equal(shouldNudge(child), false)
+  assert.equal(shouldRemind(child), false)
   const wrote = { ...oneEdit, wrote: true }
-  assert.equal(shouldNudge(wrote), false)
-  const nudged = { ...oneEdit, nudged: true }
-  assert.equal(shouldNudge(nudged), false)
-  // The nudge is silenced by every state but the two writable ones — the
-  // allowlist decides, so a state added later locks too. Unknown silences:
+  assert.equal(shouldRemind(wrote), false)
+  const reminded = { ...oneEdit, reminded: true }
+  assert.equal(shouldRemind(reminded), false)
+  // The reminder is cleared by every state but the two writable ones — the
+  // allowlist decides, so a state added later locks too. Unknown clears:
   // it is a known state, and every tool refuses on it. A format never read
-  // (undefined) keeps the nudge — the write's own refusal says what is wrong.
+  // (undefined) keeps the reminder — the write's own refusal says what is wrong.
   assert.deepEqual([...OPEN_FORMATS].sort(), ["current", "fresh"])
-  for (const format of ["legacy", "older", "newer", "unknown", "torn"] as const) {
+  for (const format of ["legacy", "older", "newer", "unknown", "interrupted"] as const) {
     assert.equal(formatBlocked(format), true, format)
-    assert.equal(shouldNudge({ ...oneEdit, format }), false, format)
+    assert.equal(shouldRemind({ ...oneEdit, format }), false, format)
   }
   assert.equal(formatBlocked(undefined), false)
   assert.equal(formatBlocked("fresh"), false)
   assert.equal(formatBlocked("current"), false)
-  assert.equal(shouldNudge({ ...oneEdit, format: "current" }), true)
-  assert.equal(shouldNudge({ ...oneEdit, format: "fresh" }), true)
+  assert.equal(shouldRemind({ ...oneEdit, format: "current" }), true)
+  assert.equal(shouldRemind({ ...oneEdit, format: "fresh" }), true)
 })
 
 test("a child session's vault call is refused outright", () => {
@@ -155,28 +155,28 @@ test("a child session's vault call is refused outright", () => {
   assert.doesNotThrow(() => guardVaultCall(top))
 })
 
-test("a completed vault call is noted: a landed write silences, a migration unfreezes, the rest do nothing", () => {
-  const base = (): SessionState => ({ topLevel: true, view: "the notice", format: "legacy", wrote: false, nudged: false, mutating: 0, shells: 0 })
+test("a completed vault call is noted: a landed write clears, a migration invalidates, the rest do nothing", () => {
+  const base = (): SessionState => ({ topLevel: true, view: "the notice", format: "legacy", wrote: false, reminded: false, mutating: 0, shells: 0 })
 
   const written = base()
   noteVaultResult(written, "write", { pocket: "p", topic: "t", kind: "memory", text: "landed" }, "entry 2026-12-14 — appended — p/t")
   assert.equal(written.wrote, true)
   assert.equal(written.view, "the notice")
 
-  const stamped = base()
-  noteVaultResult(stamped, "dream", { done: "replayed two sessions" }, "stamped: /vault/_dreams.md")
-  assert.equal(stamped.wrote, true)
+  const closed = base()
+  noteVaultResult(closed, "dream", { done: "replayed two sessions" }, "logged: /vault/_dreams.md")
+  assert.equal(closed.wrote, true)
 
-  const program = base()
-  noteVaultResult(program, "dream", {}, "the dream program")
-  assert.equal(program.wrote, false)
+  const brief = base()
+  noteVaultResult(brief, "dream", {}, "the dream brief")
+  assert.equal(brief.wrote, false)
 
   const read = base()
   noteVaultResult(read, "search", { query: "anything" }, "no hits")
   assert.equal(read.wrote, false)
 
   const migrated = base()
-  noteVaultResult(migrated, "migrate", {}, { content: "vault migration — migrated", unfreeze: true })
+  noteVaultResult(migrated, "migrate", {}, { content: "vault migration — migrated", invalidate: true })
   assert.equal(migrated.wrote, false)
   assert.equal(migrated.view, undefined)
   assert.equal(migrated.format, undefined)
@@ -192,18 +192,18 @@ test("a completed vault call is noted: a landed write silences, a migration unfr
   assert.equal(dry.view, "the notice")
 })
 
-test("the two nudge texts name their own moment and the same ask", () => {
-  assert.match(ARCHIVED_NUDGE_TEXT, /being archived/)
-  assert.doesNotMatch(ARCHIVED_NUDGE_TEXT, /\bidle\b/)
-  assert.match(IDLE_NUDGE_TEXT, /\bidle\b/)
-  assert.doesNotMatch(IDLE_NUDGE_TEXT, /archived/)
-  for (const text of [ARCHIVED_NUDGE_TEXT, IDLE_NUDGE_TEXT]) {
+test("the two reminder texts name their own moment and the same ask", () => {
+  assert.match(ARCHIVED_REMINDER_TEXT, /being archived/)
+  assert.doesNotMatch(ARCHIVED_REMINDER_TEXT, /\bidle\b/)
+  assert.match(IDLE_REMINDER_TEXT, /\bidle\b/)
+  assert.doesNotMatch(IDLE_REMINDER_TEXT, /archived/)
+  for (const text of [ARCHIVED_REMINDER_TEXT, IDLE_REMINDER_TEXT]) {
     assert.match(text, /nothing was written to the vault/)
     assert.match(text, /vault\.write/)
   }
 })
 
-test("the removal list carries every tool in both spellings, derived from the specs", () => {
+test("the removal list carries every tool in both forms, derived from the specs", () => {
   assert.ok(TOOL_SPECS.length >= 6)
   for (const tool of TOOL_SPECS) {
     assert.ok(VAULT_TOOL_IDS.has(`vault_${tool.name}`), `vault_${tool.name}`)
@@ -224,7 +224,7 @@ async function* brokenStream(event: VaultEvent): AsyncIterable<VaultEvent> {
   throw new Error("transport dropped")
 }
 
-test("the pump serves events across ended and broken streams, and stops only on abort", async () => {
+test("the loop serves events across ended and broken streams, and stops only on abort", async () => {
   const controller = new AbortController()
   const handled: string[] = []
   const logs: string[] = []
@@ -235,7 +235,7 @@ test("the pump serves events across ended and broken streams, and stops only on 
     () => streamOf([{ type: "session.archived", data: { sessionID: "ses_2" } }]),
     () => brokenStream({ type: "session.archived", data: { sessionID: "ses_3" } }),
   ]
-  const pump = pumpEvents({
+  const loop = subscribeLoop({
     subscribe: () => {
       const next = streams[subscriptions++]
       if (next === undefined) controller.abort() // the cap: enough streams seen
@@ -250,7 +250,7 @@ test("the pump serves events across ended and broken streams, and stops only on 
       waits.push(ms)
     },
   })
-  await pump
+  await loop
   assert.deepEqual(handled, ["session.deleted:ses_1", "session.archived:ses_2", "session.archived:ses_3"])
   assert.equal(logs.filter((line) => /stream ended/.test(line)).length, 2, logs.join(" | "))
   assert.equal(logs.filter((line) => /stream failed \(transport dropped\)/.test(line)).length, 1, logs.join(" | "))
@@ -262,7 +262,7 @@ test("a handler that throws is logged, and the stream goes on", async () => {
   const controller = new AbortController()
   const handled: string[] = []
   const logs: string[] = []
-  const pump = pumpEvents({
+  const loop = subscribeLoop({
     subscribe: () =>
       streamOf([
         { type: "session.archived", data: { sessionID: "ses_1" } },
@@ -277,17 +277,17 @@ test("a handler that throws is logged, and the stream goes on", async () => {
     log: (message) => logs.push(message),
     wait: async () => {},
   })
-  await pump
+  await loop
   assert.deepEqual(handled, ["ses_2"])
   assert.equal(logs.filter((line) => /handler failed \(no such session\)/.test(line)).length, 1, logs.join(" | "))
   assert.equal(logs.some((line) => /stream failed/.test(line)), false, logs.join(" | "))
 })
 
-test("an aborted pump never subscribes; an abort during delivery exits within the turn", async () => {
+test("an aborted loop never subscribes; an abort during delivery exits within the turn", async () => {
   const controller = new AbortController()
   controller.abort()
   let subscriptions = 0
-  await pumpEvents({
+  await subscribeLoop({
     subscribe: () => {
       subscriptions++
       return streamOf([])
@@ -302,7 +302,7 @@ test("an aborted pump never subscribes; an abort during delivery exits within th
   const live = new AbortController()
   const waits: number[] = []
   let deliveries = 0
-  await pumpEvents({
+  await subscribeLoop({
     subscribe: () =>
       streamOf([
         { type: "session.archived", data: { sessionID: "ses_1" } },

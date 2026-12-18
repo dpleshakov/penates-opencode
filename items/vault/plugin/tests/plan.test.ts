@@ -14,7 +14,7 @@ Do not modify any other files or ask a subagent to do so.
 
 You remain in Plan mode until the user switches agents. If the user asks you to implement changes, do not do so. Tell them they need to switch agents.`
 
-test("the ban sentence is found and replaced in place: the wall stays, the vault is carved out", () => {
+test("the ban sentence is found and replaced in place: the wall stays, the vault is excepted", () => {
   const result = allowVaultMemory(BUILTIN_SHAPED)
   assert.equal(result.replaced, true)
   assert.ok(result.text.includes(PLAN_FILE_BAN_REPLACEMENT), "the replacement text is in place")

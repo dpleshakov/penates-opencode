@@ -186,7 +186,7 @@ test("a broken holder's heartbeat never refreshes its successor's lock", async (
   const holder = withLock(path, () => gate, options)
   await until("the holder's lock", () => isFile(`${path}.lock`))
   // The holder's lock is broken; a foreign token takes the name with an
-  // aged stamp of its own.
+  // aged mtime of its own.
   await rm(`${path}.lock`, { force: true })
   await writeFile(`${path}.lock`, "99999 foreign")
   const age = new Date(Date.now() - 60_000)
@@ -229,7 +229,7 @@ test("two processes breaking one dead lock never share the critical section", as
   t.after(() => rm(dir, { recursive: true, force: true }))
   const target = join(dir, "target")
   const lock = `${target}.lock`
-  // One holder, already dead: the token sits on the file, the stamp is old.
+  // One holder, already dead: the token sits on the file, the mtime is old.
   await writeFile(lock, "0 dead")
   const age = new Date(Date.now() - 60_000)
   await utimes(lock, age, age)
@@ -246,16 +246,16 @@ test("two processes breaking one dead lock never share the critical section", as
     })
     const text = await readFile(record, "utf8").catch(() => "")
     assert.equal(code, 0, `${name} exited with ${code}${text.trim() ? `: ${text.trim()}` : " (no record)"}`)
-    const stamps = text
+    const times = text
       .split("\n")
       .filter((line) => line.startsWith("enter ") || line.startsWith("exit "))
       .map((line) => Number(line.split(" ")[1]))
-    assert.equal(stamps.length, 2, `expected one enter and one exit, got: ${text.trim()}`)
-    return [stamps[0], stamps[1]]
+    assert.equal(times.length, 2, `expected one enter and one exit, got: ${text.trim()}`)
+    return [times[0], times[1]]
   }
   const [[leftIn, leftOut], [rightIn, rightOut]] = await Promise.all([run("left"), run("right")])
   // Exit is noted inside the section, the next entry after the release:
-  // equal stamps still mean no shared moment.
+  // equal times still mean no shared moment.
   assert.ok(
     leftOut <= rightIn || rightOut <= leftIn,
     `the critical sections overlapped: ${leftOut} > ${rightIn} and ${rightOut} > ${leftIn}`,

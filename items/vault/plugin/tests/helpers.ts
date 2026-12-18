@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { TestContext } from "node:test"
 
-import { FORMAT_FILE, serializeFormatStamp, Vault, VaultError, type LockOptions, type VaultErrorCode } from "../core/index.ts"
+import { FORMAT_FILE, serializeFormatMarker, Vault, VaultError, type LockOptions, type VaultErrorCode } from "../core/index.ts"
 
 export interface Fixture {
   root: string
@@ -28,10 +28,10 @@ export async function fixture(t: TestContext, options: FixtureOptions = {}): Pro
   return { root, vault, setDay: (iso) => (now = day(iso)) }
 }
 
-/** Stamps a hand-assembled root as the current format — what the first
+/** Marks a hand-assembled root as the current format — what the first
  * write would have done on its own. */
-export async function stampRoot(root: string): Promise<void> {
-  await writeFile(join(root, FORMAT_FILE), serializeFormatStamp())
+export async function markRoot(root: string): Promise<void> {
+  await writeFile(join(root, FORMAT_FILE), serializeFormatMarker())
 }
 
 /** Local noon on the date: no timezone edge at midnight. */

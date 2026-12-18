@@ -1,7 +1,7 @@
 /**
  * The vault: the agent's own memory, one directory per pocket, one file per
  * topic. This is the whole mechanics — pockets, headers, entries, views,
- * search, the pocket hint, the dream log, the review, the format stamp and
+ * search, the pocket hint, the dream log, the review, the format marker and
  * the migration — and imports nothing from the plugin SDK; the adapter does.
  */
 
@@ -23,12 +23,12 @@ import {
   DREAM_LOG_TEMPLATE,
   dreamSourceIds,
   lastDream,
-  parseDreamStamps,
-  renderDreamProgram,
+  parseDreamLog,
+  renderDreamBrief,
   selectDreamSessions,
-  serializeStamp,
-  stampTime,
-  type DreamStamp,
+  serializeDreamEntry,
+  dreamEntryTime,
+  type DreamLogEntry,
   type DreamTopicRef,
   type SessionRow,
 } from "./dream.ts"
@@ -36,7 +36,7 @@ import {
   formatMessage,
   formatNotice,
   readFormatState,
-  writeFormatStamp,
+  writeFormatMarker,
   type FormatRead,
   type FormatState,
 } from "./format.ts"
@@ -131,7 +131,7 @@ export interface WriteInput {
   text: string
   /** What the file knows, in a line. Replaces the topic's summary; null clears it. */
   summary?: string | null
-  /** `YYYY-MM-DD`, the day a todo dies unless renewed. Null clears it. */
+  /** `YYYY-MM-DD`, the date a todo is removed unless renewed. Null clears it. */
   expires?: string | null
   status?: Status | null
   /** Lets the pocket be created — only after every check has passed. */
@@ -206,7 +206,7 @@ export class Vault {
   /** Reads the format and refuses every state but `fresh` and `current`: a
    * vault whose layout this plugin cannot write is locked to the tools until
    * the user moves it. Returns the read, so a caller on a fresh root knows
-   * it owes the stamp. */
+   * it owes the marker. */
   private async requireFormat(): Promise<FormatRead> {
     const read = await readFormatState(this.root)
     if (read.state !== "fresh" && read.state !== "current") {
@@ -268,8 +268,8 @@ export class Vault {
     return searchTopics(topics, query, options.limit ?? SEARCH_LIMIT)
   }
 
-  /** The mechanical review: expired and undated todos, twin pockets,
-   * files that disagree with their representation, views over the ceilings.
+  /** The mechanical review: expired and undated todos, duplicate pockets,
+   * files that disagree with their representation, views over the limits.
    * Reads only — nothing is written, nothing is decided. */
   async review(): Promise<ReviewFinding[]> {
     await this.requireFormat()
@@ -277,7 +277,7 @@ export class Vault {
   }
 
   /** Every pocket read once: its topics and its metadata, as the review
-   * and the dream program both weigh them. */
+   * and the dream brief both weigh them. */
   private async pocketBundles(): Promise<ReviewPocket[]> {
     const bundles: ReviewPocket[] = []
     for (const pocket of await this.listPockets()) {
@@ -291,31 +291,31 @@ export class Vault {
     return bundles
   }
 
-  /** Stamps the dream: one line in `_dreams.md` at the vault root, tagged
-   * with the dreaming session's id — the next program subtracts it, so a
+  /** Logs the dream: one line in `_dreams.md` at the vault root, tagged
+   * with the dreaming session's id — the next brief subtracts it, so a
    * dream never lists itself or its predecessors. The summary is flattened
    * to one line: the log is read line by line, by the next dreams. The
    * summary passes the same inspection a write's fields do: a
-   * secret-looking or status-worded line is stamped, with the warning
+   * secret-looking or status-worded line is logged, with the warning
    * naming what to look at. */
   async dream(input: { done: string; source?: string }): Promise<{ path: string; line: string; warnings: WriteWarning[] }> {
     return this.underRootLock(async () => {
       const fresh = (await this.requireFormat()).state === "fresh"
       const done = typeof input.done === "string" ? input.done.replace(/\s+/g, " ").trim() : ""
-      if (done === "") throw new VaultError("invalid-input", "done is missing: stamp the dream with one line on what it did")
+      if (done === "") throw new VaultError("invalid-input", "done is missing: log the dream with one line on what it did")
       const warnings = this.warnFindings(inspectText("summary", done))
       const path = join(this.root, DREAMS_FILE)
       const now = this.clock()
-      const stamp: DreamStamp = {
+      const entry: DreamLogEntry = {
         date: formatDate(now),
-        time: stampTime(now),
+        time: dreamEntryTime(now),
         summary: done,
         source: input.source?.trim() || undefined,
       }
-      const line = serializeStamp(stamp)
-      // A root the first dream creates is stamped as it comes into being, so
-      // it never sits populated and unstamped — that reads as unknown.
-      if (fresh) await writeFormatStamp(this.root)
+      const line = serializeDreamEntry(entry)
+      // A root the first dream creates is marked as it comes into being, so
+      // it never sits populated and unmarked — that reads as unknown.
+      if (fresh) await writeFormatMarker(this.root)
       await exclusive(path, () =>
         withLock(
           path,
@@ -331,18 +331,18 @@ export class Vault {
     })
   }
 
-  /** The dream program: the last dream, the closed sessions to replay, the
+  /** The dream brief: the last dream, the closed sessions to replay, the
    * ones still open — shown, not counted —, the topics updated since, and
    * the review findings. The rows come from the adapter's native listing;
    * everything here reads the vault read-only, once. */
-  async dreamProgram(input: { rows: readonly SessionRow[]; caller?: string }): Promise<string> {
+  async dreamBrief(input: { rows: readonly SessionRow[]; caller?: string }): Promise<string> {
     await this.requireFormat()
-    const stamps = parseDreamStamps((await readText(join(this.root, DREAMS_FILE))) ?? "")
-    const last = lastDream(stamps)
-    const exclude = dreamSourceIds(stamps)
+    const entries = parseDreamLog((await readText(join(this.root, DREAMS_FILE))) ?? "")
+    const last = lastDream(entries)
+    const exclude = dreamSourceIds(entries)
     if (input.caller !== undefined) exclude.add(input.caller)
     const selection = selectDreamSessions(input.rows, { last: last?.ms ?? null }, exclude)
-    const since = last?.stamp.date ?? null
+    const since = last?.entry.date ?? null
     const bundles = await this.pocketBundles()
     const topics: DreamTopicRef[] = []
     for (const bundle of bundles) {
@@ -352,7 +352,7 @@ export class Vault {
         }
       }
     }
-    return renderDreamProgram({
+    return renderDreamBrief({
       root: this.root,
       last,
       selection,
@@ -406,7 +406,7 @@ export class Vault {
   /** The root's own queue and, inside it, the lock file beside the root:
    * the shared outer lock of `write`, `dream` and `migrate`. Lock order is
    * always root → file. The root is ensured — created — only while it reads
-   * fresh: on a torn path even a refusal must leave nothing behind, and
+   * fresh: on an interrupted path even a refusal must leave nothing behind, and
    * `migrate` passes `ensureRoot: false` — it refuses a missing root
    * itself, and a dry run builds nothing, ancestors included. */
   private underRootLock<T>(task: () => Promise<T>, options: { ensureRoot?: boolean } = {}): Promise<T> {
@@ -454,11 +454,11 @@ export class Vault {
     const pocketCreated = await exclusive(pocketDir, async () => {
       if (await isDirectory(pocketDir)) return false
       if (input.create !== true) throw await this.unknownPocket(input.pocket)
-      if (needsExpiry) throw new VaultError("invalid-expires", "a todo needs expires: the day it dies unless renewed")
-      // The root exists under the outer lock; on a fresh root the stamp
+      if (needsExpiry) throw new VaultError("invalid-expires", "a todo needs expires: the date it is removed unless renewed")
+      // The root exists under the outer lock; on a fresh root the marker
       // lands just before the pocket does, so no failure along the way
       // leaves a populated root the tools would call unknown.
-      if (fresh) await writeFormatStamp(this.root)
+      if (fresh) await writeFormatMarker(this.root)
       await ensureDirectory(pocketDir)
       return true
     })
@@ -575,7 +575,7 @@ export class Vault {
     path: string,
   ): Document {
     if (input.kind === "todo" && expires == null) {
-      throw new VaultError("invalid-expires", `${path}: a todo needs expires: the day it dies unless renewed`)
+      throw new VaultError("invalid-expires", `${path}: a todo needs expires: the date it is removed unless renewed`)
     }
     return {
       header: createHeader({
@@ -626,7 +626,7 @@ export class Vault {
     if (source !== undefined && getHeader(header, "source") === undefined) setHeader(header, "source", source)
     setHeader(header, "updated", today)
     if (getHeader(header, "kind") === "todo" && getHeader(header, "expires") === undefined) {
-      throw new VaultError("invalid-expires", `${path}: a todo needs expires; pass the day it dies unless renewed`)
+      throw new VaultError("invalid-expires", `${path}: a todo needs expires; pass the date it is removed unless renewed`)
     }
     doc.header = header
     return doc
