@@ -16,6 +16,12 @@ locks.
 
 ## Authoring
 
+- The line limit is 160 columns, the value `.editorconfig` sets; change the two
+  together. Markdown is hard-wrapped at the limit: every line of a paragraph but
+  the last is filled up to it, broken between phrases. In every other file the
+  limit is a ceiling only. A line runs past the limit only where it cannot be
+  broken: a URL, a regular expression, a string literal, a line inside a fenced
+  code block, a `description` value in `item.yaml` or in a `SKILL.md` frontmatter.
 - One capability per item; variants of one capability are separate items,
   replaced by remove + select in one apply.
 - Versions follow semver: major — behavior change, minor — added capability,
