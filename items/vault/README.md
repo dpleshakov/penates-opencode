@@ -28,7 +28,7 @@ The plugin directory is discovered automatically; `@opencode/plugin` resolves fr
 
 - The `write`, `dream` and `migrate` tools assert the `memory` action. Allow
   it — the kit adds the element below to `opencode.json` as a json
-  contribution; by hand, add it to the `permissions` array:
+  contribution:
 
   ```json
   { "action": "memory", "resource": "*", "effect": "allow" }
@@ -45,20 +45,6 @@ The plugin directory is discovered automatically; `@opencode/plugin` resolves fr
 - When `vault-v1` is retired, delete its two shell rules by hand —
   `python3 *vault.py*` and `python *vault.py*`: nothing in this item runs the
   script.
-
-## Recommended agent note
-
-A `### Vault` paragraph in the global `AGENTS.md`, replacing the script-era one:
-
-```markdown
-### Vault
-
-The vault plugin keeps the agent's cross-session memory under
-`~/.config/opencode/vault`. The start view arrives in every top-level
-session by itself — nothing to resolve. Load the `vault` skill before
-the first `vault.write` of a session and again before finishing
-meaningful work.
-```
 
 ## Storage
 
@@ -91,6 +77,8 @@ Without `--root <dir>` the root is `$VAULT_DIR`, else under the opencode config.
 Two refusals are cleared by hand. The backup's name for today is taken — an earlier run today left its `<root>.prev-<day>`: delete or move it, then run again. A full `<root>.new` carries no build marker — a run killed between the verify and the swap: remove it by hand if it is yours, since the run removes only its own half-built trees.
 
 Two v1 shapes are refused by name and carried by no run: a `members/` directory in a pocket — the layout of a second working copy, `members/<copy>/…` — and an `areas/` directory under a pocket's `docs/` — the monorepo layout, `docs/areas/<name>/`. Both stop the scan with that name in the report; whether their content moves into the flat layout is the hand's decision, made on the user's word.
+
+The migration moves the data only. Two script-era leftovers in the target are removed by hand, once, and nothing replaces them: the `### Vault` paragraph in `AGENTS.md`, whose work the start view and the skill's description now carry, and the resolver's two shell rules named under Permissions.
 
 ## Nudges
 
