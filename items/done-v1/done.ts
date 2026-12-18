@@ -1,7 +1,8 @@
 /**
  * TUI commands to mark a session done ([DONE] prefix + archive) and reopen it.
- * The v1 port of done-v2 (plugins/done/tui.ts): a v1 TUI plugin default-exports
- * { id, tui(api) } and registers commands through the legacy api.command.
+ * The v1 port of the done plugin (plugins/done/tui.ts): a v1 TUI plugin
+ * default-exports { id, tui(api) } and registers commands through the legacy
+ * api.command.
  */
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 

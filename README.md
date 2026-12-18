@@ -16,31 +16,32 @@ tool itself.
 
 ## Items
 
+Every item with a plugin needs the opencode v2 plugin API. Items for machines
+on the opencode v1 line carry the `opencode-v1` tag and a `-v1` name; install
+the one matching the machine's line.
+
 - **ask** — a conversation partner: the agent that may read code but never change
   it (mutating tools are denied in its permissions) and the plugin that injects a
   short reminder into each ask session, keeping those limits in the model's
-  context. The plugin needs the opencode v2 plugin API and does not load on v1
-  (tag `opencode-v2`). Agent and plugin form one item by design: the plugin keys
-  on the agent name, so renaming `agents/ask.md` silently stops the reminder.
+  context. Agent and plugin form one item by design: the plugin keys on the agent
+  name, so renaming `agents/ask.md` silently stops the reminder.
 - **commit** — a fixed commit message format: a terse imperative subject (one line,
   outcome not activity, at most 72 characters) and an optional body that keeps only
   the motivation the diff cannot show — no diff narration, no rejected alternatives,
   no session process, no future intentions. Written for the two readers of history:
   the subject is scanned in `git log`, the body is dug up through blame. Repository
   conventions take precedence over the defaults.
-- **done-v2** — session done marks for the opencode v2 TUI: `/done` prefixes the
-  session title with `[DONE]` and archives the session, `/undone` reverses both;
-  both commands also appear in the command palette under "Session". Written
-  against the v2 TUI plugin API (tag `opencode-v2`) and installs into
-  `plugins/done/`. The v1 twin is `done-v1`.
+- **done** — session done marks: `/done` prefixes the session title with `[DONE]`
+  and archives the session, `/undone` reverses both; both commands also appear
+  in the command palette under "Session". Written against the TUI plugin API
+  and installs into `plugins/done/`. The v1 twin is `done-v1`.
 - **done-v1** — the same `/done` and `/undone` for machines on the opencode v1
   line (tag `opencode-v1`): a flat `plugins/done.ts` file that v1
   auto-discovers, written against the v1 plugin API — a default export of
   `{ id, tui(api) }` registering commands through the legacy `api.command`.
   Two quirks come with that API and are expected: v1's server logs a swallowed
   error for tui-only flat plugins, and the command shim prints a deprecation
-  warning; the commands work regardless. The two done items are variants of
-  one capability — install the one matching the machine's opencode line.
+  warning; the commands work regardless.
 - **peer-chat** — two OpenCode agents in one tmux window talking to each other:
   the `peer-room` manager for the room's lifecycle, the `peer-chat` transport
   that types a message into the peer pane's composer, the skill both agents
@@ -61,18 +62,16 @@ tool itself.
   checklists verified against the code, ending in a ready-to-publish verdict.
   The item also installs a `Preflight` section into the target's `AGENTS.md`
   that makes the gate mandatory before every commit.
-- **vault** — the same memory for machines on the opencode v1 line: the
-  `vault.py` resolver (keyed by project path, shared vaults for repo copies)
-  and the read/write protocol the agents follow. Memory data stays
-  machine-local; the item carries only the mechanism. Requires `python3`. The
-  two vault items are variants of one capability — install the one matching
-  the machine's opencode line.
 - **vault-v2** — the agent's cross-session memory as opencode-v2 plugin tools (tag
   `opencode-v2`, installs into `plugins/vault/`): six tools under one namespace —
   read, search, write, review, dream, and a migration from the script-era layout —
   with the start view injected into every top-level session and one archive nudge
   for work that closed without a write. Memory data stays machine-local. The v1
-  twin is `vault`.
+  twin is `vault-v1`.
+- **vault-v1** — the same memory for machines on the opencode v1 line (tag
+  `opencode-v1`): the `vault.py` resolver (keyed by project path, shared vaults
+  for repo copies) and the read/write protocol the agents follow. Memory data
+  stays machine-local; the item carries only the mechanism. Requires `python3`.
 - **writing** — register and conventions for prose stored in a repository or sent to
   people: the skill plus the `Deliverables` rules it owns in the target's `AGENTS.md`.
   If that file arrives from elsewhere with the section already inside, remove the

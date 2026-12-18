@@ -1,0 +1,8 @@
+id: done
+version: 0.2.1
+description: Done marks — /done prefixes the session title with [DONE] and archives it, /undone reopens; TUI plugin API
+tags: [plugin]
+vars: []
+contributes:
+  - file: tui.ts
+    to: plugins/done/tui.ts

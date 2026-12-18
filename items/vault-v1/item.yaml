@@ -1,7 +1,7 @@
-id: vault
+id: vault-v1
 version: 0.6.1
 description: Cross-session project memory for opencode v1 — stored outside every repository; resolver, read and write protocol, dreaming command
-tags: [skill]
+tags: [skill, opencode-v1]
 vars: []
 contributes:
   - file: SKILL.md

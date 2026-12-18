@@ -1,7 +1,7 @@
 id: ask
-version: 0.1.0
-description: Ask mode — a conversation-only agent and the plugin that injects its mode reminder; opencode v2 only
-tags: [agent, plugin, opencode-v2]
+version: 0.1.1
+description: Ask mode — a conversation-only agent and the plugin that injects its mode reminder
+tags: [agent, plugin]
 vars: []
 contributes:
   - file: ask.md

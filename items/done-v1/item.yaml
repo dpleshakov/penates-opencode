@@ -1,5 +1,5 @@
 id: done-v1
-version: 0.1.0
+version: 0.1.1
 description: Done marks for opencode v1 — /done prefixes the session title with [DONE] and archives it, /undone reopens; v1 TUI plugin API, flat plugins/done.ts
 tags: [plugin, opencode-v1]
 vars: []
