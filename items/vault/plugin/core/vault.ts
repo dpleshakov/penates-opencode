@@ -230,7 +230,7 @@ export class Vault {
 
   /** The start view: the pockets, an optional hint, and the `global` pocket
    * as one line per topic — a contents list; the entries stay in the full
-   * view, `vault.read("global")`. On any state but `fresh` and `current`
+   * view, `vault.read({ pocket: "global" })`. On any state but `fresh` and `current`
    * the pockets give way to the format notice: a locked vault is announced,
    * not browsed. */
   async startView(options: StartViewOptions = {}): Promise<string> {

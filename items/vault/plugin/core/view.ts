@@ -89,7 +89,7 @@ export function renderStartView(root: string, pockets: readonly string[], hint: 
 }
 
 export function fullViewNote(pocket: string, hidden: number): string {
-  return `- … ${hidden} more line${hidden === 1 ? "" : "s"} — the full view: vault.read("${pocket}")`
+  return `- … ${hidden} more line${hidden === 1 ? "" : "s"} — the full view: vault.read({ pocket: "${pocket}" })`
 }
 
 /** Cuts the text to `maxLines` lines and closes it with a note saying how

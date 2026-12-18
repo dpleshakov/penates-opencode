@@ -22,10 +22,12 @@ A top-level session opens with the start view already in its system prompt:
 the pocket list, a hint at the pocket this directory writes into, and the
 `global` pocket one line per topic. Nothing resolves it and nothing is
 maintained by hand — the views are computed from the files. When a line
-matters, open that pocket in full — `vault.read("<pocket>")` — and open the
-topic file it names when the entry itself matters. A subagent session gets
-neither the view nor the tools: memory is written by the conversation that did
-the work.
+matters, open that pocket in full — `vault.read({ pocket: "<pocket>" })` —
+and open the topic file it names when the entry itself matters. A subagent
+session gets neither the view nor the tools: memory is written by the
+conversation that did the work. Every vault tool takes a single object
+argument and runs only from Code Mode; the catalog search there carries the
+exact signatures.
 
 To find something anywhere in the vault, search it — `vault.search` runs over
 every pocket's summaries, prose cores and entries — instead of grep: search

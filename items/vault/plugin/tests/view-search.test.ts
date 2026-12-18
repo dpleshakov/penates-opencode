@@ -47,7 +47,7 @@ test("long lines are cut in a view, and the view itself has a limit", async (t) 
   for (let i = 0; i < POCKET_VIEW_LINES; i++) await vault.write({ ...entry, topic: `t-${i}`, text: "x" })
   const capped = await vault.pocketView("p")
   assert.equal(capped.split("\n").length, POCKET_VIEW_LINES)
-  assert.match(capped.split("\n").at(-1) ?? "", new RegExp(`^- … \\d+ more lines — the full view: vault\\.read\\("p"\\)$`))
+  assert.match(capped.split("\n").at(-1) ?? "", new RegExp(`^- … \\d+ more lines — the full view: vault\\.read\\(\\{ pocket: "p" \\}\\)$`))
 })
 
 test("the start view lists global one line per topic; entries stay in the full view", async (t) => {
@@ -76,7 +76,7 @@ test("the start view names the pockets and keeps global under a limit", async (t
   assert.equal(lines[2], "")
   assert.equal(lines[3], `## pocket "global" (${join(root, "global")}) — 46 topics`)
   // One line per topic: 4 head lines + 46 topic lines − 11 kept = 39 hidden.
-  assert.match(lines.at(-1) ?? "", /^- … 39 more lines — the full view: vault\.read\("global"\)$/)
+  assert.match(lines.at(-1) ?? "", /^- … 39 more lines — the full view: vault\.read\(\{ pocket: "global" \}\)$/)
   assert.equal((await vault.startView()).split("\n").length, START_VIEW_LINES)
 })
 
