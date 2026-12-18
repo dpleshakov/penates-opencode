@@ -62,12 +62,12 @@ the one matching the machine's line.
   checklists verified against the code, ending in a ready-to-publish verdict.
   The item also installs a `Preflight` section into the target's `AGENTS.md`
   that makes the gate mandatory before every commit.
-- **vault-v2** — the agent's cross-session memory as opencode-v2 plugin tools (tag
-  `opencode-v2`, installs into `plugins/vault/`): six tools under one namespace —
-  read, search, write, review, dream, and a migration from the script-era layout —
-  with the start view injected into every top-level session and one archive nudge
-  for work that closed without a write. Memory data stays machine-local. The v1
-  twin is `vault-v1`.
+- **vault** — the agent's cross-session memory as plugin tools (installs into
+  `plugins/vault/`): six tools under one namespace — read, search, write,
+  review, dream, and a migration from the script-era layout — with the start
+  view injected into every top-level session and one archive nudge for work
+  that closed without a write. Memory data stays machine-local. The v1 twin
+  is `vault-v1`.
 - **vault-v1** — the same memory for machines on the opencode v1 line (tag
   `opencode-v1`): the `vault.py` resolver (keyed by project path, shared vaults
   for repo copies) and the read/write protocol the agents follow. Memory data

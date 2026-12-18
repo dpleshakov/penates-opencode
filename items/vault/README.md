@@ -1,6 +1,6 @@
 # vault
 
-The agent's own cross-session memory for OpenCode: pockets of plain Markdown topic files stored outside every repository, read and written through plugin tools. The start view arrives in every top-level session by itself; a session that did meaningful work and closed without writing gets one nudge. This item is the opencode-v2 variant; the `vault-v1` item is the opencode-v1 variant of the same capability. The agent protocol lives in `SKILL.md`; the six tools — `vault.read`, `vault.search`, `vault.write`, `vault.review`, `vault.dream`, `vault.migrate` — run inside opencode sessions, and the migration also has a command line of its own.
+The agent's own cross-session memory for OpenCode: pockets of plain Markdown topic files stored outside every repository, read and written through plugin tools. The start view arrives in every top-level session by itself; a session that did meaningful work and closed without writing gets one nudge. This item needs the opencode v2 plugin API; `vault-v1` in the kit is the same capability for machines on the opencode v1 line. The agent protocol lives in `SKILL.md`; the six tools — `vault.read`, `vault.search`, `vault.write`, `vault.review`, `vault.dream`, `vault.migrate` — run inside opencode sessions, and the migration also has a command line of its own.
 
 ## Installed files
 
@@ -42,8 +42,8 @@ The plugin directory is discovered automatically; `@opencode/plugin` resolves fr
   { "action": "edit", "resource": "~/.config/opencode/vault/**", "effect": "allow" }
   ```
 
-- When the script variant is retired, delete its two shell rules by hand —
-  `python3 *vault.py*` and `python *vault.py*`: nothing in v2 runs the
+- When `vault-v1` is retired, delete its two shell rules by hand —
+  `python3 *vault.py*` and `python *vault.py*`: nothing in this item runs the
   script.
 
 ## Recommended agent note
