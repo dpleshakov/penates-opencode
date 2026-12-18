@@ -83,9 +83,11 @@ export async function writeVault(input: unknown, session: SessionFacts, vault: V
 }
 
 /** What the adapter asks the host with: the query fields flat at the top,
- * in the encoded shapes the API decodes — `archived` as `"true"`/`"false"`,
- * the root-session filter as `"null"`. Each page comes back as `{ data,
- * cursor: { next? } }`. */
+ * in the host's in-process shapes — the root-session filter a real `null`,
+ * `archived` a real boolean. The plugin SDK decodes the Type side of the
+ * query schema, not the HTTP wire encoding; the string forms (`"null"`,
+ * `"true"`) belong to the wire and are rejected in-process. Each page comes
+ * back as `{ data, cursor: { next? } }`. */
 export type SessionList = (query: Record<string, unknown>) => Promise<unknown>
 
 /** Epoch millis out of whatever the wire carries: a number, a Date, an ISO
@@ -135,7 +137,7 @@ export async function walkSessions(list: SessionList, archived: boolean): Promis
       // listing that never ends is the host's fault, not the call's.
       throw new Error("the session listing does not converge; stopped after 1000 pages")
     }
-    const raw = await list(cursor === undefined ? { parentID: "null", archived: archived ? "true" : "false" } : { cursor })
+    const raw = await list(cursor === undefined ? { parentID: null, archived } : { cursor })
     const body = fields(raw)
     const items = Array.isArray(body.data) ? body.data : []
     for (const item of items) {

@@ -100,4 +100,4 @@ The plugin is plain TypeScript with no build step — opencode strips the types 
 
     node --test plugin/tests/
 
-One test pins the built-in plan instruction against a local opencode checkout and skips without it; set `OPENCODE_CHECKOUT` to the checkout to include it.
+Two tests pin against a local opencode checkout and skip without it: the built-in plan instruction, and the session-list query dialect the dream's session walk speaks. Set `OPENCODE_CHECKOUT` to the checkout to include them.

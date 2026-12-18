@@ -168,7 +168,7 @@ test("times come as the wire carries them: a number, a Date, an ISO string", () 
   assert.equal(timeMillis(undefined), null)
 })
 
-test("the walker follows the cursor and asks in the encoded shapes", async () => {
+test("the walker follows the cursor and asks in the host's shapes", async () => {
   const pageOne = {
     data: [{ id: "ses_a", title: "A", time: { updated: 1, archived: 5 }, location: { directory: "/a" } }],
     cursor: { next: "cur-2" },
@@ -184,7 +184,7 @@ test("the walker follows the cursor and asks in the encoded shapes", async () =>
   }
   const rows = await walkSessions(list, true)
   assert.deepEqual(calls, [
-    { parentID: "null", archived: "true" },
+    { parentID: null, archived: true },
     { cursor: "cur-2" },
   ])
   assert.deepEqual(rows, [
@@ -200,10 +200,20 @@ test("the open walk asks for the never-archived", async () => {
     return { data: [{ id: "ses_open", time: { updated: 9 } }] }
   }
   const rows = await walkSessions(list, false)
-  assert.deepEqual(calls, [{ parentID: "null", archived: "false" }])
+  assert.deepEqual(calls, [{ parentID: null, archived: false }])
   assert.deepEqual(rows, [
     { id: "ses_open", title: undefined, directory: undefined, topLevel: true, archived: false, updated: 9, archivedAt: null },
   ])
+})
+
+test("the opencode checkout still decodes the query by its Type side — the walker's shapes stay the host's", async (t) => {
+  const checkout = process.env.OPENCODE_CHECKOUT
+  if (!checkout) return t.skip("set OPENCODE_CHECKOUT to an opencode checkout to pin the session-list dialect")
+  const source = await readFile(join(checkout, "packages/plugin/src/promise/adapter.ts"), "utf8")
+  assert.ok(
+    source.includes("Schema.toType(endpoint.query)"),
+    "the plugin SDK no longer decodes the query by its Type side; the in-process shapes may have changed — revisit walkSessions",
+  )
 })
 
 test("a row the archive walk carries is closed by its listing, not its timestamp", () => {
@@ -243,7 +253,7 @@ test("dream without done walks both filters and prints the brief", async (t) => 
     cursor: {},
   }
   const open = { data: [{ id: "ses_open", time: { updated: 9 } }], cursor: {} }
-  const list: SessionList = async (query) => (query.archived === "true" ? closed : open)
+  const list: SessionList = async (query) => (query.archived === true ? closed : open)
   const content = await dreamVault({}, session, vault, list)
   assert.match(content, /^# Dream \(vault /)
   assert.match(content, /last dream: never — the first dream covers everything on record/)
