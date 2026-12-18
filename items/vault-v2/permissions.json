@@ -1,5 +1,5 @@
 {
   "permissions": [
-    { "action": "memory", "effect": "allow" }
+    { "action": "memory", "resource": "*", "effect": "allow" }
   ]
 }

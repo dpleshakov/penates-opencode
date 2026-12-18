@@ -31,7 +31,7 @@ The plugin directory is discovered automatically; `@opencode/plugin` resolves fr
   contribution; by hand, add it to the `permissions` array:
 
   ```json
-  { "action": "memory", "effect": "allow" }
+  { "action": "memory", "resource": "*", "effect": "allow" }
   ```
 
 - The `external_directory` and `edit` rules on the vault path stay: the dream
