@@ -15,6 +15,15 @@ forms, and a later change of roots orphans the vaults created before it. The reg
 attaches working copies to shared vaults; `init` suggests joining when two projects report the same remote. The hardening of 0.6.0 validated `--key` and
 `--member`, stripped userinfo from a remote, read a corrupt `vault.json` leniently, and brought the item its first tests.
 
+## Findings declined in review
+
+Two findings of the preflight triage of 2026-11-28 were declined on inspection and stand as designed:
+
+- `init` resolves twice: once to register the key or the member, once more before printing, so that the printed resolution shows the registered state. A
+  conditional second resolve would save one call in a sensitive flow; not worth the change.
+- A leading dot in a key is legitimate: `derive_key` can produce one, so `arg_key` refusing an empty value, dots only, and an underscore prefix is about
+  confinement, not about the look of the name. `arg_key("../x")` gives `.._x` — one component inside the root.
+
 ## The layout
 
 `<vault>/<key>/` holds `INDEX.md` — one line per entry, kept under 200 lines — `memory/`, `todo/` with a frontmatter `expires`, `docs/` with `areas/<part>/` for
