@@ -109,7 +109,7 @@ function duplicateFindings(pockets: readonly ReviewPocket[]): ReviewFinding[] {
 function sizeFindings(input: ReviewInput): ReviewFinding[] {
   const findings: ReviewFinding[] = []
   for (const bundle of input.pockets) {
-    const view = renderPocketView(bundle.pocket, bundle.directory, bundle.topics, input.today, RECENT_ENTRIES)
+    const view = renderPocketView(bundle.pocket, bundle.directory, bundle.topics, input.today, RECENT_ENTRIES, isSharedPocket(bundle.pocket))
     const lines = view.split("\n").length
     if (lines > POCKET_VIEW_LINES) {
       findings.push({ code: "view-size", message: `the view of pocket "${bundle.pocket}" is ${lines} lines, over the ${POCKET_VIEW_LINES}-line limit` })
@@ -121,7 +121,8 @@ function sizeFindings(input: ReviewInput): ReviewFinding[] {
       input.root,
       input.pockets.map((bundle) => bundle.pocket),
       null,
-      renderPocketView(SHARED_POCKET, shared.directory, shared.topics, input.today, 0),
+      renderPocketView(SHARED_POCKET, shared.directory, shared.topics, input.today, 0, true),
+      SHARED_POCKET,
     )
     const lines = view.split("\n").length
     if (lines > START_VIEW_LINES) {

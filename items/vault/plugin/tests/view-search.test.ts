@@ -72,9 +72,9 @@ test("the start view names the pockets and keeps global under a limit", async (t
   const lines = view.split("\n")
   assert.equal(lines.length, 12)
   assert.equal(lines[0], `# Vault (${root})`)
-  assert.equal(lines[1], "pockets: global, penates, sandbox")
+  assert.equal(lines[1], "pockets: global (shared), penates, sandbox")
   assert.equal(lines[2], "")
-  assert.equal(lines[3], `## pocket "global" (${join(root, "global")}) — 46 topics`)
+  assert.equal(lines[3], `## shared pocket "global" (${join(root, "global")}) — 46 topics`)
   // One line per topic: 4 head lines + 46 topic lines − 11 kept = 39 hidden.
   assert.match(lines.at(-1) ?? "", /^- … 39 more lines — the full view: vault\.read\(\{ pocket: "global" \}\)$/)
   assert.equal((await vault.startView()).split("\n").length, START_VIEW_LINES)
@@ -84,19 +84,25 @@ test("an empty vault still renders a start view", async (t) => {
   const { root, vault } = await fixture(t)
   assert.equal(
     await vault.startView(),
-    [`# Vault (${root})`, "pockets: none yet", "", `## pocket "global" (${join(root, "global")}) — no topics yet`].join("\n"),
+    [`# Vault (${root})`, "pockets: none yet", "", `## shared pocket "global" (${join(root, "global")}) — no topics yet`].join("\n"),
   )
   await mkdir(join(root, "global"))
   await markRoot(root)
-  assert.match(await vault.startView(), /^pockets: global$/m)
-  assert.equal(await vault.pocketView("global"), `## pocket "global" (${join(root, "global")}) — no topics yet`)
+  assert.match(await vault.startView(), /^pockets: global \(shared\)$/m)
+  assert.equal(await vault.pocketView("global"), `## shared pocket "global" (${join(root, "global")}) — no topics yet`)
 })
 
 test("the start view carries the pocket hint when there is one", () => {
-  const text = renderStartView("/vault", ["global", "penates"], { pocket: "penates", weight: 3 }, "## pocket \"global\" (/vault/global) — no topics yet")
+  const text = renderStartView(
+    "/vault",
+    ["global", "penates"],
+    { pocket: "penates", weight: 3 },
+    '## shared pocket "global" (/vault/global) — no topics yet',
+    "global",
+  )
   assert.deepEqual(text.split("\n").slice(0, 4), [
     "# Vault (/vault)",
-    "pockets: global, penates",
+    "pockets: global (shared), penates",
     'hint: this directory looks like pocket "penates"',
     "",
   ])

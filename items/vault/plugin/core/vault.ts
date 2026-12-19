@@ -233,7 +233,7 @@ export class Vault {
     return hintForRoot(candidates, metas, root)
   }
 
-  /** The start view: the pockets, an optional hint, and the `global` pocket
+  /** The start view: the pockets, an optional hint, and the shared pocket
    * as one line per topic — a contents list; the entries stay in the full
    * view, `vault.read({ pocket: "global" })`. On any state but `fresh` and `current`
    * the pockets give way to the format notice: a locked vault is announced,
@@ -245,9 +245,10 @@ export class Vault {
     }
     const pockets = await this.listPockets()
     const hint = options.directory ? await this.hint(options.directory) : null
-    const global = pockets.includes(SHARED_POCKET) ? await this.readTopics(SHARED_POCKET) : []
-    const globalView = renderPocketView(SHARED_POCKET, this.pocketDir(SHARED_POCKET), global, this.today(), options.recent ?? 0)
-    const text = renderStartView(this.root, pockets, hint, globalView)
+    const shared = pockets.includes(SHARED_POCKET) ? SHARED_POCKET : null
+    const global = shared ? await this.readTopics(SHARED_POCKET) : []
+    const globalView = renderPocketView(SHARED_POCKET, this.pocketDir(SHARED_POCKET), global, this.today(), options.recent ?? 0, true)
+    const text = renderStartView(this.root, pockets, hint, globalView, shared)
     return limitLines(text, options.maxLines ?? START_VIEW_LINES, (hidden) => fullViewNote(SHARED_POCKET, hidden))
   }
 
@@ -520,7 +521,7 @@ export class Vault {
   }
 
   private renderPocket(pocket: string, topics: readonly TopicInfo[], options: ViewOptions): string {
-    return renderPocketView(pocket, this.pocketDir(pocket), topics, this.today(), options.recent ?? RECENT_ENTRIES)
+    return renderPocketView(pocket, this.pocketDir(pocket), topics, this.today(), options.recent ?? RECENT_ENTRIES, isSharedPocket(pocket))
   }
 
   private checkName(value: unknown, what: "pocket" | "topic"): asserts value is string {

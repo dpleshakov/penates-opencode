@@ -1,7 +1,8 @@
 /**
- * The two views a session reads: the start view (the `global` pocket and the
+ * The two views a session reads: the start view (the shared pocket and the
  * list of pockets) and the view of one pocket. Both are text with a limit
- * in lines; what the limit cuts is announced, never hidden.
+ * in lines; what the limit cuts is announced, never hidden. The shared
+ * pocket is passed in by the callers — the renderers only format it.
  */
 
 import { entryHead, type TopicInfo } from "./document.ts"
@@ -46,7 +47,8 @@ function tags(topic: TopicInfo, today: string): string {
 
 /**
  * ```text
- * ## pocket "global" (/path/to/vault/global) — 19 topics
+ * ## pocket "penates" (/path/to/vault/penates) — 19 topics
+ * ## shared pocket "global" (/path/to/vault/global) — 19 topics
  * - gh-token-rotation (todo, expires 2027-03-12) — the summary line
  *   - 2026-12-12 the first line of a recent entry
  * ```
@@ -57,9 +59,11 @@ export function renderPocketView(
   topics: readonly TopicInfo[],
   today: string,
   recent: number,
+  shared: boolean,
 ): string {
   const count = topics.length === 0 ? "no topics yet" : topics.length === 1 ? "1 topic" : `${topics.length} topics`
-  const lines = [`## pocket "${pocket}" (${directory}) — ${count}`]
+  const head = shared ? `## shared pocket "${pocket}"` : `## pocket "${pocket}"`
+  const lines = [`${head} (${directory}) — ${count}`]
   for (const topic of sortTopics(topics)) {
     lines.push(`- ${topic.topic}${tags(topic, today)} — ${clip(topic.summaryText ?? "(no summary)")}`)
     // Zero asks for no entries; slice(-0) would return the whole list.
@@ -74,15 +78,19 @@ export function renderPocketView(
 /**
  * ```text
  * # Vault (/path/to/vault)
- * pockets: global, penates, sandbox
+ * pockets: global (shared), penates, sandbox
  * hint: this directory looks like pocket "penates"
  *
- * ## pocket "global" (...) — 19 topics
+ * ## shared pocket "global" (...) — 19 topics
  * ...
  * ```
+ *
+ * `shared` names the pocket holding the shared role — its entry on the
+ * pockets line is marked; null when this vault has none.
  */
-export function renderStartView(root: string, pockets: readonly string[], hint: PocketHint | null, globalView: string): string {
-  const lines = [`# Vault (${root})`, `pockets: ${pockets.length > 0 ? pockets.join(", ") : "none yet"}`]
+export function renderStartView(root: string, pockets: readonly string[], hint: PocketHint | null, globalView: string, shared: string | null): string {
+  const named = pockets.map((pocket) => (pocket === shared ? `${pocket} (shared)` : pocket))
+  const lines = [`# Vault (${root})`, `pockets: ${named.length > 0 ? named.join(", ") : "none yet"}`]
   if (hint) lines.push(`hint: this directory looks like pocket "${hint.pocket}"`)
   lines.push("", globalView)
   return lines.join("\n")

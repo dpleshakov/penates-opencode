@@ -61,7 +61,7 @@ test("read without a pocket is the start view with the session directory's hint"
   assert.match(view, /^pockets: penates$/m)
   assert.match(view, /^hint: this directory looks like pocket "penates"$/m)
   // The start view lists the global pocket's topics, not every pocket's.
-  assert.match(view, /^## pocket "global" \(.*\) — no topics yet$/m)
+  assert.match(view, /^## shared pocket "global" \(.*\) — no topics yet$/m)
 })
 
 test("read with a pocket is that pocket's view; refusals reach the model as errors", async (t) => {

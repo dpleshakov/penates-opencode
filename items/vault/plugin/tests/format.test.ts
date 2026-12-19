@@ -188,7 +188,7 @@ test("on fresh and current the start view is the ordinary view", async (t) => {
   await writeFile(join(root, "global", "t.md"), "---\nscope: global\ntopic: t\nkind: memory\nsummary: landed\n---\n\n- 2026-12-14 landed\n")
   await markRoot(root)
   const view = await new Vault({ root, wsl: false }).startView()
-  assert.match(view, /^pockets: global$/m)
+  assert.match(view, /^pockets: global \(shared\)$/m)
   assert.match(view, /^- t \(memory\) — landed$/m)
   assert.doesNotMatch(view, /vault format/)
 })

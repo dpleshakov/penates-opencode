@@ -15,11 +15,11 @@ resumes from the text alone.
 
 ## Read
 
-A top-level session opens with the start view already in its system prompt: the pocket list, a hint at the pocket this directory writes into, and the `global`
-pocket one line per topic. Nothing resolves it and nothing is maintained by hand — the views are computed from the files. When a line matters, open that pocket
-in full — `vault.read({ pocket: "<pocket>" })` — and open the topic file it names when the entry itself matters. A subagent session gets neither the view nor
-the tools: memory is written by the conversation that did the work. Every vault tool takes a single object argument and runs only from Code Mode; the catalog
-search there carries the exact signatures.
+A top-level session opens with the start view already in its system prompt: the pocket list with the shared pocket marked `global (shared)`, a hint at the
+pocket this directory writes into, and the shared pocket one line per topic. Nothing resolves it and nothing is maintained by hand — the views are computed
+from the files. When a line matters, open that pocket in full — `vault.read({ pocket: "<pocket>" })` — and open the topic file it names when the entry itself
+matters. A subagent session gets neither the view nor the tools: memory is written by the conversation that did the work. Every vault tool takes a single
+object argument and runs only from Code Mode; the catalog search there carries the exact signatures.
 
 To find something anywhere in the vault, search it — `vault.search` runs over every pocket's summaries, prose cores and entries — instead of grep: search knows
 where the vault is; grep needs the address.
@@ -32,7 +32,11 @@ file header true, and refuses what it cannot represent. Hand edits may reshape t
 tool can write into — but memory itself always lands through the tool.
 
 Choose the pocket by name; the hint names the likeliest one, the full list is in the view. An unknown pocket is refused with the names that exist;
-`create: true` is passed only when starting a pocket deliberately. `global` is for what holds across projects.
+`create: true` is passed only when starting a pocket deliberately.
+
+The shared pocket `global` holds what is true regardless of project: the machine, the tools, the user, lessons that cross projects. The hint never names it —
+for project facts the hinted pocket stays the default — and writing into it from any directory is normal. Its topics are expanded at start because every
+session resumes from it, and it alone pays prompt lines: keep it lean, the dream distills.
 
 kind is the topic file's fate:
 
@@ -71,9 +75,9 @@ once — the data moved, the tools did not — and the next model call gets a re
 
 ## Review
 
-`vault.review` marks what a machine can see: expired todos, duplicate pockets, topics without a summary, files whose header the tools cannot read, views grown
-over their limits. Run it when the user asks or the vault feels stale. It never decides — merging, rewriting and deleting what it finds are the dream's
-judgment.
+`vault.review` marks what a machine can see: expired todos, duplicate pockets, a dead pocket record on the shared pocket, topics without a summary, files
+whose header the tools cannot read, views grown over their limits. Run it when the user asks or the vault feels stale. It never decides — merging, rewriting
+and deleting what it finds are the dream's judgment.
 
 ## Dreaming
 

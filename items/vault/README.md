@@ -46,6 +46,9 @@ no registry — the views are computed, pockets are directories, topics are file
 plugin reads and writes. `$VAULT_DIR` moves the root: point a whole opencode instance at another vault this way, for instance at a copy when trying the plugin
 out.
 
+The shared pocket `global` is every project's and takes no `_pocket.json`: a pocket record is binding evidence for a project pocket alone. A record found on
+the shared pocket — the writer never makes one — is a dead file: the review marks it, a hand removes it.
+
 ## Vault format
 
 The marker decides what the vault will take. Only a `fresh` or a `current` vault writes; in every other state the start view shows a format notice instead of
@@ -81,8 +84,10 @@ Without `--root <dir>` the root is `$VAULT_DIR`, else under the opencode config.
 its own name: two INDEX lines on one topic. The v1 protocol lets a topic carry two lines — two events between dreams — and the migration refuses to choose one
 of them for the summary; merge the lines in the INDEX by hand, then run again. A clean scan is built beside the vault into `<root>.new`, verified line by line
 and byte for byte against the old INDEX, then swapped in: the old layout moves aside as `<root>.prev-<day>`, and the report names it — deleting a backup is the
-user's job. Pockets keep their names; `_global` becomes `global`. A copy taken for a trial keeps its dates only if taken with them — `cp -a`: a migrated topic's
-`updated` header is the old file's mtime, and a copy taken without them dates every topic with the day of the copying.
+user's job. Pockets keep their names; `_global` becomes `global`. A v1 pocket literally named `global` — no `_global` beside it — lands in the shared role: its
+entries migrate intact, its remote and seeds are not carried; the collision of both `_global` and `global` stays a refusal. A copy taken for a trial keeps its
+dates only if taken with them — `cp -a`: a migrated topic's `updated` header is the old file's mtime, and a copy taken without them dates every topic with the
+day of the copying.
 
 Two refusals are cleared by hand. The backup's name for today is taken — an earlier run today left its `<root>.prev-<day>`: delete or move it, then run again. A
 full `<root>.new` carries no build marker — a run stopped between the verify and the swap: remove it by hand if it is yours, since the run removes only its own
