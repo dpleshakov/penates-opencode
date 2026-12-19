@@ -44,6 +44,16 @@ If upstream restores a `--model` flag, the `-l name=model` specs come back as th
 **Blocked until:** a concrete need for a room with per-pane models, or upstream restoring `--model`
 **Added:** 2026-12-19, in this item's documentation pass
 
+### `install-calling-shell-path`
+**Goal:** The Install text says that the shell calling `peer-room` needs `~/.local/bin` on its PATH as well.
+**Context:** `README.md` and `SKILL.md` both close the symlink instruction with "so the links are enough": `peer-room` prefixes that directory onto PATH inside
+both panes. That holds for the panes only. The shell that runs `peer-room` must find it there first — a shell that does not read `.profile` will not have it
+after the usual install advice. On 2026-12-12 a room died with "command not found" on a machine whose login shell is zsh; the machine was repaired, the item was
+not touched. Known fix: one sentence in both Install sections naming the calling shell's requirement with its symptom. The same proposal named a louder failure
+for two dead panes — a self-check in `peer-room` after the launch, waiting for both panes to run opencode — and it stays an open question of this entry. A patch
+of the item, so it takes a version bump and an install.
+**Added:** 2026-12-19, from the record of the proposal of 2026-12-12
+
 ### `docstring-unknown-wording`
 **Goal:** The `peer-chat` docstring's `unknown` examples are all screens the classifier genuinely cannot read.
 **Context:** The module docstring lists "command menu" among the `unknown` states, but a screen with the slash-command menu open still carries the composer box
