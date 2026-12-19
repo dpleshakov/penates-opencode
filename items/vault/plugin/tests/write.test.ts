@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
-import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
 
@@ -300,4 +301,21 @@ test("a file without a header is adopted: the tool fills its own keys and invent
     await readFile(path, "utf8"),
     "---\nscope: p\ntopic: legacy\nkind: docs\nupdated: 2026-12-14\nsource: ses_9\n---\n# Legacy\n\nProse only.\n\n- 2026-12-14 appended\n",
   )
+})
+
+test("a write with a directory into the shared pocket lands the entry and no record", async (t) => {
+  const { root, vault } = await fixture(t)
+  // The writing session's directory sits outside the vault root: a stray
+  // directory inside it would turn the format unknown.
+  const dir = await mkdtemp(join(tmpdir(), "vault-session-"))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const result = await vault.write({ ...fresh, pocket: "global", directory: dir })
+  assert.equal(result.pocketCreated, true)
+  assert.deepEqual(result.warnings, [])
+  assert.equal((await vault.listTopics("global"))[0].entries.length, 1)
+  const landed = await stat(join(root, "global", "_pocket.json")).then(
+    () => true,
+    () => false,
+  )
+  assert.equal(landed, false)
 })

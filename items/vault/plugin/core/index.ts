@@ -53,7 +53,7 @@ export {
   verifyPlan,
 } from "./migrate.ts"
 export { canon, detectWsl, gitRoot } from "./git.ts"
-export type { PocketHint } from "./pocket.ts"
+export { SHARED_POCKET, isSharedPocket, type PocketHint } from "./pocket.ts"
 export type { ReviewFinding, ReviewInput, ReviewPocket, ReviewCode } from "./review.ts"
 export { renderReview, reviewFindings } from "./review.ts"
 export { SEARCH_LIMIT, renderSearch, type SearchHit, type SearchOptions, type SearchResults } from "./search.ts"

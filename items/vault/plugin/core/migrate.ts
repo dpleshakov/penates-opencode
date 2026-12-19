@@ -32,11 +32,10 @@ import { createHeader, getHeader, parseDocument, serializeDocument } from "./fro
 import { isFile, isMissing, readText } from "./fs.ts"
 import { detectWsl, folderRoot, gitRoot, normalizeRemote } from "./git.ts"
 import { listPocketsAt, readTopicsAt } from "./listing.ts"
-import { POCKET_META_FILE, parsePocketMeta, serializePocketMeta, type PocketMeta, type RootWeight } from "./pocket.ts"
+import { POCKET_META_FILE, SHARED_POCKET, isSharedPocket, parsePocketMeta, serializePocketMeta, type PocketMeta, type RootWeight } from "./pocket.ts"
 import { KINDS, dateProblem, formatDate, isDate, isKind, nameProblem, type Kind } from "./text.ts"
 
 const GLOBAL_SOURCE = "_global"
-const GLOBAL_NAME = "global"
 /** The only subdirectories a v1 pocket has; their names are the kinds. */
 const KIND_DIRS = ["memory", "todo", "docs"] as const
 /** Marks a directory as this module's half-built tree, from its first file
@@ -114,9 +113,11 @@ export interface PocketPlan {
   entryLines: IndexLine[]
   indexFile: boolean
   vaultJson: boolean
-  /** From `vault.json`, in the core's comparable form; absent when null. */
+  /** From a project pocket's `vault.json`, in the core's comparable form;
+   * the shared pocket's remote is not carried. */
   remote?: string
-  /** Seeds from the registry's live registrations, keyed by canonical root. */
+  /** Seeds from the registry's live registrations, keyed by canonical root;
+   * the shared pocket takes none. */
   seeds: Record<string, RootWeight>
 }
 
@@ -202,7 +203,7 @@ export async function scanSource(root: string, day: string = formatDate(new Date
 }
 
 async function scanPocket(plan: Plan, path: string, source: string): Promise<void> {
-  const name = source === GLOBAL_SOURCE ? GLOBAL_NAME : source
+  const name = source === GLOBAL_SOURCE ? SHARED_POCKET : source
   const pocket: PocketPlan = {
     source,
     name,
@@ -243,7 +244,9 @@ async function scanPocket(plan: Plan, path: string, source: string): Promise<voi
     }
     if (entry.isFile() && entry.name === "vault.json") {
       pocket.vaultJson = true
-      await readRemote(plan, pocket, join(path, entry.name))
+      // The shared pocket takes no record, so its v1 remote is not carried:
+      // the file is dropped with the layout, and its content is not policed.
+      if (!isSharedPocket(name)) await readRemote(plan, pocket, join(path, entry.name))
       continue
     }
     plan.problems.push({ where, what: entry.isFile() ? "unknown file in the pocket" : "neither a file nor a directory" })
@@ -335,8 +338,9 @@ async function readRemote(plan: Plan, pocket: PocketPlan, at: string): Promise<v
   pocket.remote = normalizeRemote(remote)
 }
 
-/** Roots are seeded from the registry's live registrations only: one day,
- * one count, per canonical root — what a first write from there would do. */
+/** Roots are seeded from the registry's live registrations only — one day,
+ * one count, per canonical root, what a first write from there would do;
+ * registrations onto the shared pocket are dropped, it takes no seeds. */
 async function seedRoots(plan: Plan, at: string): Promise<void> {
   let parsed: { paths?: unknown } | null
   try {
@@ -356,6 +360,10 @@ async function seedRoots(plan: Plan, at: string): Promise<void> {
     const pocket = key === "" ? undefined : plan.pockets.find((candidate) => candidate.source === key)
     if (pocket === undefined) {
       plan.droppedRegistrations.push({ path, key, why: key === "" ? "no pocket key" : "the pocket does not exist" })
+      continue
+    }
+    if (isSharedPocket(pocket.name)) {
+      plan.droppedRegistrations.push({ path, key, why: "the shared pocket takes no seeds" })
       continue
     }
     let live = false

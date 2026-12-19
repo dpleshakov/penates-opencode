@@ -30,9 +30,10 @@ import { day } from "./helpers.ts"
 const run = promisify(execFile)
 const migratePath = fileURLToPath(new URL("../migrate.ts", import.meta.url))
 
-/** A v1 vault: `_global` with two memory topics, one todo with frontmatter
- * and an empty docs; `penates` with a remote, a docs topic, a registration;
- * the registry, the dream log. Everything else the tests add is a flaw.
+/** A v1 vault: `_global` with two memory topics, one todo with frontmatter,
+ * an empty docs, and a vault.json whose remote the shared pocket must not
+ * carry; `penates` with a remote, a docs topic, a registration; the
+ * registry, the dream log. Everything else the tests add is a flaw.
  * The root sits inside a scratch parent: the migration builds and backs up
  * beside the root, so the siblings land in the parent and the cleanup
  * removes them all — no fixture directory stays behind in /tmp. */
@@ -43,6 +44,7 @@ async function v1(t: TestContext): Promise<string> {
   await mkdir(join(root, "_global", "memory"), { recursive: true })
   await mkdir(join(root, "_global", "todo"), { recursive: true })
   await mkdir(join(root, "_global", "docs"), { recursive: true })
+  await writeFile(join(root, "_global", "vault.json"), '{\n  "created": "2026-11-01",\n  "remote": "github.com/me/global",\n  "aliases": [],\n  "members": []\n}\n')
   await writeFile(
     join(root, "_global", "INDEX.md"),
     [
@@ -161,6 +163,9 @@ test("a clean v1 vault scans into a plan without problems", async (t) => {
   const global = plan.pockets.find((pocket) => pocket.source === "_global")
   assert.ok(global !== undefined)
   assert.equal(global.name, "global")
+  // The v1 vault.json carried a remote; the shared pocket does not carry it.
+  assert.equal(global.remote, undefined)
+  assert.deepEqual(global.seeds, {})
   assert.equal(global.topics.length, 3)
   assert.equal(global.entryLines.length, 3)
   assert.ok(global.dirs.has("memory") && global.dirs.has("todo") && global.dirs.has("docs"))
@@ -189,6 +194,30 @@ test("a format marker at the root is seen, not a problem", async (t) => {
   const plan = await scanSource(root, "2026-12-16")
   assert.deepEqual(plan.problems, [])
   assert.equal(plan.marker, true)
+})
+
+test("a registration seeding the shared pocket is dropped, and the pocket takes no seeds", async (t) => {
+  const root = await flawed(t, (root) =>
+    writeFile(
+      join(root, "_paths.json"),
+      `${JSON.stringify(
+        { roots: [root], paths: { [join(root, "_global")]: { key: "_global" }, [join(root, "penates")]: { key: "penates" } } },
+        null,
+        2,
+      )}\n`,
+    ),
+  )
+  const plan = await scanSource(root, "2026-12-16")
+  assert.deepEqual(plan.problems, [])
+  const global = plan.pockets.find((pocket) => pocket.source === "_global")
+  assert.ok(global !== undefined)
+  assert.deepEqual(global.seeds, {})
+  const dropped = plan.droppedRegistrations.find((drop) => drop.key === "_global")
+  assert.ok(dropped !== undefined)
+  assert.equal(dropped.why, "the shared pocket takes no seeds")
+  const penates = plan.pockets.find((pocket) => pocket.source === "penates")
+  assert.ok(penates !== undefined)
+  assert.deepEqual(Object.keys(penates.seeds), [await realpath(join(root, "penates"))])
 })
 
 test("the build produces a vault the tools read back, and the source stays untouched", async (t) => {
@@ -789,7 +818,7 @@ test("the CLI dry-run reports and exits by the result; verify wires through", as
   const dirtyRun = await cli(["--dry-run", "--root", dirty])
   assert.equal(dirtyRun.status, 1, dirtyRun.stdout)
   assert.match(dirtyRun.stdout, /result: stopped on 1 problem — nothing written/)
-  assert.equal((await hashTree(dirty)).files, 11)
+  assert.equal((await hashTree(dirty)).files, 12)
 
   // An unknown, empty or incomplete argument is a usage error, not a migration.
   assert.equal((await cli(["--bogus"])).status, 2)

@@ -1,11 +1,23 @@
 /**
  * Pocket-level bookkeeping: the roots the pocket was written from and how
  * often, and the remote its project reports. A hint reads it; nothing in
- * correctness depends on it.
+ * correctness depends on it — except the one rule this module enforces
+ * itself: the shared pocket takes no record, and the writer below refuses
+ * one loudly.
  */
 
-/** One file per pocket, beside its topics. */
+/** One file per project pocket, beside its topics; the shared pocket takes none. */
 export const POCKET_META_FILE = "_pocket.json"
+
+/** The one pocket every project may write into, held by a reserved name —
+ * a role, not data. It takes no record: binding evidence is a project
+ * pocket's alone. */
+export const SHARED_POCKET = "global"
+
+/** Whether the pocket holds the shared role. */
+export function isSharedPocket(pocket: string): boolean {
+  return pocket === SHARED_POCKET
+}
 
 export interface RootWeight {
   /** Distinct days the pocket was written from this root. */
@@ -55,10 +67,16 @@ export function serializePocketMeta(meta: PocketMeta): string {
   return `${JSON.stringify(whole, null, 2)}\n`
 }
 
-/** Counts the day for the root — a second write the same day changes nothing —
- * and records the remote it reports. Returns the same object when there was
- * nothing to record. */
-export function recordRoot(meta: PocketMeta, root: string, today: string, remote?: string | null): PocketMeta {
+/** Records binding evidence for a project pocket: counts the day for the
+ * root — a second write the same day changes nothing — and records the
+ * remote it reports. Returns the same object when there was nothing to
+ * record. The shared pocket is refused loudly: it takes no record, and a
+ * stamp that reaches this far is a bug the tests must catch, not a file
+ * the vault should carry. */
+export function recordRoot(pocket: string, meta: PocketMeta, root: string, today: string, remote?: string | null): PocketMeta {
+  if (isSharedPocket(pocket)) {
+    throw new Error(`the shared pocket "${SHARED_POCKET}" takes no root record: binding evidence is a project pocket's alone`)
+  }
   const weight = meta.roots[root]
   const sameDay = weight !== undefined && weight.last === today
   const remoteSet = remote !== undefined && remote !== null && remote !== meta.remote

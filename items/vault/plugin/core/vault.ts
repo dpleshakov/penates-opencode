@@ -45,7 +45,9 @@ import { listPocketsAt, readTopicsAt } from "./listing.ts"
 import { errorText, runMigration, type MigrateOutcome } from "./migrate.ts"
 import {
   POCKET_META_FILE,
+  SHARED_POCKET,
   hintForRoot,
+  isSharedPocket,
   parsePocketMeta,
   recordRoot,
   serializePocketMeta,
@@ -137,7 +139,8 @@ export interface WriteInput {
   /** Lets the pocket be created — only after every check has passed. */
   create?: boolean
   /** The writing session's directory; its root — the git checkout, or the
-   * folder itself outside git — feeds the pocket hint and the root record. */
+   * folder itself outside git — feeds the pocket hint and, for a project
+   * pocket, the root record; the shared pocket takes neither. */
   directory?: string
   /** The writing session's ID, kept as the topic's source. */
   source?: string
@@ -240,10 +243,10 @@ export class Vault {
     }
     const pockets = await this.listPockets()
     const hint = options.directory ? await this.hint(options.directory) : null
-    const global = pockets.includes("global") ? await this.readTopics("global") : []
-    const globalView = renderPocketView("global", this.pocketDir("global"), global, this.today(), options.recent ?? 0)
+    const global = pockets.includes(SHARED_POCKET) ? await this.readTopics(SHARED_POCKET) : []
+    const globalView = renderPocketView(SHARED_POCKET, this.pocketDir(SHARED_POCKET), global, this.today(), options.recent ?? 0)
     const text = renderStartView(this.root, pockets, hint, globalView)
-    return limitLines(text, options.maxLines ?? START_VIEW_LINES, (hidden) => fullViewNote("global", hidden))
+    return limitLines(text, options.maxLines ?? START_VIEW_LINES, (hidden) => fullViewNote(SHARED_POCKET, hidden))
   }
 
   /** The view of one pocket: every topic with its summary and recent entries. */
@@ -480,11 +483,14 @@ export class Vault {
       ),
     )
 
-    if (input.directory !== undefined) {
+    // The record is a project pocket's alone: a write into the shared pocket
+    // skips the root record and the git calls it needs, and leaves no
+    // metadata warning behind — the entry itself lands as anywhere else.
+    if (input.directory !== undefined && !isSharedPocket(input.pocket)) {
       try {
         const root = await this.sessionRoot(input.directory)
         const remote = await gitRemote(input.directory, { home: homedir(), wsl: this.wsl })
-        await this.recordRoot(pocketDir, root, today, remote)
+        await this.recordRoot(input.pocket, root, today, remote)
       } catch (error) {
         warnings.push({ kind: "metadata", message: `the pocket's root record was not updated: ${errorText(error)} — the entry itself landed; the record is the tools' own, the user's to repair` })
       }
@@ -632,8 +638,8 @@ export class Vault {
     return doc
   }
 
-  private async recordRoot(pocketDir: string, root: string, today: string, remote: string | null): Promise<void> {
-    const path = join(pocketDir, POCKET_META_FILE)
+  private async recordRoot(pocket: string, root: string, today: string, remote: string | null): Promise<void> {
+    const path = join(this.pocketDir(pocket), POCKET_META_FILE)
     await exclusive(path, () =>
       withLock(
         path,
@@ -644,7 +650,7 @@ export class Vault {
             throw new VaultError("malformed-metadata", `${path} is not readable as pocket metadata`)
           }
           const base = meta ?? { roots: {} }
-          const next = recordRoot(base, root, today, remote)
+          const next = recordRoot(pocket, base, root, today, remote)
           if (next !== base) await writeFileAtomic(path, serializePocketMeta(next))
         },
         this.lock,
