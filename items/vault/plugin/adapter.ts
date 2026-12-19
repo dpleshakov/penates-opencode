@@ -340,7 +340,7 @@ const MIGRATE_INPUT = {
   additionalProperties: false,
 }
 
-const READ_DESCRIPTION = `Read the vault — the agent's own cross-session memory. With no argument, the start view: every pocket, and the global pocket one line per topic. With a pocket, that pocket's view: every topic with its summary and recent entries.`
+const READ_DESCRIPTION = `Read the vault — the agent's own cross-session memory. With no argument, the start view: every pocket, and the shared pocket "global" one line per topic. With a pocket, that pocket's view: every topic with its summary and recent entries.`
 
 const SEARCH_DESCRIPTION = `Text search across every pocket of the vault — summaries, prose cores and dated entries. Terms combine with and, whatever the case. Hits carry their pocket, topic and the matching line.`
 

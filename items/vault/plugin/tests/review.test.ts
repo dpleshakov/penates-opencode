@@ -96,6 +96,23 @@ test("a pocket record on the shared pocket is a dead file, never a duplicate pai
   ])
 })
 
+test("a hand-made record that does not parse is still marked a dead file", async (t) => {
+  const { root, vault } = await fixture(t)
+  await vault.write({ pocket: "penates", topic: "t", kind: "memory", text: "first", create: true })
+  await vault.write({ pocket: "global", topic: "t", kind: "memory", text: "first", create: true })
+  await writeFile(join(root, "penates", "_pocket.json"), '{\n  "remote": "git@github.com:me/penates",\n  "roots": {}\n}\n')
+  // The remote-only record the branch warns about: no roots map, so it
+  // parses to null — the mark keys on the file's presence, not the parse,
+  // and the unread remote pairs with nothing.
+  await writeFile(join(root, "global", "_pocket.json"), '{\n  "remote": "git@github.com:me/penates"\n}\n')
+  const findings = await vault.review()
+  const dead = findings.filter((finding) => finding.code === "dead-record")
+  assert.deepEqual(dead.map((finding) => finding.message), [
+    'the shared pocket "global" carries a pocket record (_pocket.json) — a dead file: the shared pocket takes no record, remove it by hand',
+  ])
+  assert.deepEqual(findings.filter((finding) => finding.code === "duplicate-pockets"), [])
+})
+
 function fabricatedTopic(pocket: string, n: number): TopicInfo {
   return {
     pocket,
@@ -110,8 +127,8 @@ function fabricatedTopic(pocket: string, n: number): TopicInfo {
 
 test("views over the limits are measured at the settings the tools render", () => {
   const bundles: ReviewPocket[] = [
-    { pocket: "big", directory: "/v/big", topics: Array.from({ length: 210 }, (_, n) => fabricatedTopic("big", n)), meta: null },
-    { pocket: "global", directory: "/v/global", topics: Array.from({ length: 50 }, (_, n) => fabricatedTopic("global", n)), meta: null },
+    { pocket: "big", directory: "/v/big", topics: Array.from({ length: 210 }, (_, n) => fabricatedTopic("big", n)), meta: null, hasRecord: false },
+    { pocket: "global", directory: "/v/global", topics: Array.from({ length: 50 }, (_, n) => fabricatedTopic("global", n)), meta: null, hasRecord: false },
   ]
   const findings = reviewFindings({ root: "/v", pockets: bundles, today: "2026-12-14" })
   const sizes = findings.filter((finding) => finding.code === "view-size")

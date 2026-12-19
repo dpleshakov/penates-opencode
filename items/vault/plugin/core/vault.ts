@@ -275,23 +275,28 @@ export class Vault {
   }
 
   /** The mechanical review: expired and undated todos, duplicate pockets,
-   * files that disagree with their representation, views over the limits.
-   * Reads only — nothing is written, nothing is decided. */
+   * a dead record on the shared pocket, files that disagree with their
+   * representation, views over the limits. Reads only — nothing is written,
+   * nothing is decided. */
   async review(): Promise<ReviewFinding[]> {
     await this.requireFormat()
     return reviewFindings({ root: this.root, pockets: await this.pocketBundles(), today: this.today() })
   }
 
-  /** Every pocket read once: its topics and its metadata, as the review
-   * and the dream brief both weigh them. */
+  /** Every pocket read once: its topics, its metadata and whether a pocket
+   * record exists, as the review and the dream brief both weigh them. The
+   * record's presence rides alongside the parse: the dead-record mark is
+   * the file's, and a hand-made record may parse to nothing. */
   private async pocketBundles(): Promise<ReviewPocket[]> {
     const bundles: ReviewPocket[] = []
     for (const pocket of await this.listPockets()) {
+      const record = await readText(join(this.pocketDir(pocket), POCKET_META_FILE))
       bundles.push({
         pocket,
         directory: this.pocketDir(pocket),
         topics: await this.readTopics(pocket),
-        meta: parsePocketMeta(await readText(join(this.pocketDir(pocket), POCKET_META_FILE))),
+        meta: parsePocketMeta(record),
+        hasRecord: record !== null,
       })
     }
     return bundles

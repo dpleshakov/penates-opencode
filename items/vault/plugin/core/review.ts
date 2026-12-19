@@ -27,12 +27,16 @@ export interface ReviewFinding {
 }
 
 /** One pocket as the review weighs it: its topics, its metadata, and where
- * it lives — the views are rendered from the same data the tools show. */
+ * it lives — the views are rendered from the same data the tools show.
+ * `hasRecord` says whether a pocket record file sits in the pocket: the
+ * dead-record mark decides on that, not on `meta`, which is null both for
+ * an absent record and for one that does not parse. */
 export interface ReviewPocket {
   pocket: string
   directory: string
   topics: TopicInfo[]
   meta: PocketMeta | null
+  hasRecord: boolean
 }
 
 export interface ReviewInput {
@@ -61,22 +65,29 @@ function topicFindings(bundle: ReviewPocket, today: string): ReviewFinding[] {
   return findings
 }
 
-/** Duplicate pockets: two names for one project waiting to confuse the hint and
- * the search. The remote is exact; the prefix is a mechanical suspicion. The
- * comparison runs over project pockets alone — the shared pocket is every
- * project's, and its remote would pair it with each one here. A pocket record
- * on the shared pocket is a dead file instead: the role decides, the writer
- * takes no record, so a stale, hand-made one is marked for removal by hand. */
-function duplicateFindings(pockets: readonly ReviewPocket[]): ReviewFinding[] {
+/** A pocket record on the shared pocket is a dead file: the role decides,
+ * the writer takes no record. The mark is the file's presence, not its
+ * parse — a stale, hand-made record may parse to null and would escape a
+ * parse-keyed check. Review marks, never deletes. */
+function deadRecordFindings(pockets: readonly ReviewPocket[]): ReviewFinding[] {
   const findings: ReviewFinding[] = []
   for (const bundle of pockets) {
-    if (isSharedPocket(bundle.pocket) && bundle.meta !== null) {
+    if (isSharedPocket(bundle.pocket) && bundle.hasRecord) {
       findings.push({
         code: "dead-record",
         message: `the shared pocket "${bundle.pocket}" carries a pocket record (${POCKET_META_FILE}) — a dead file: the shared pocket takes no record, remove it by hand`,
       })
     }
   }
+  return findings
+}
+
+/** Duplicate pockets: two names for one project waiting to confuse the hint and
+ * the search. The remote is exact; the prefix is a mechanical suspicion. The
+ * comparison runs over project pockets alone — the shared pocket is every
+ * project's, and its remote would pair it with each one here. */
+function duplicateFindings(pockets: readonly ReviewPocket[]): ReviewFinding[] {
+  const findings: ReviewFinding[] = []
   const project = pockets.filter((bundle) => !isSharedPocket(bundle.pocket))
   for (let one = 0; one < project.length; one++) {
     for (let two = one + 1; two < project.length; two++) {
@@ -133,11 +144,12 @@ function sizeFindings(input: ReviewInput): ReviewFinding[] {
 }
 
 /** Every finding a machine can state about the vault, in reading order:
- * the pockets' files first, then the pockets against each other, then the
- * sizes. */
+ * the pockets' files first, then a dead record on the shared pocket, then
+ * the pockets against each other, then the sizes. */
 export function reviewFindings(input: ReviewInput): ReviewFinding[] {
   const findings: ReviewFinding[] = []
   for (const bundle of input.pockets) findings.push(...topicFindings(bundle, input.today))
+  findings.push(...deadRecordFindings(input.pockets))
   findings.push(...duplicateFindings(input.pockets))
   findings.push(...sizeFindings(input))
   return findings
