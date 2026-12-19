@@ -1,7 +1,6 @@
 ---
 name: backlog
 description: Keep accepted work that has not started yet in backlog.md — what belongs there, the entry format, priority order, and how an entry leaves the backlog when the work starts or is dropped. Use when work is accepted for later, or when asked to record, note, or make a task for something that will not start now.
-argument-hint: "[work to record | entry to start or drop]"
 ---
 
 This skill maintains `backlog.md`, a single document that lists work accepted for
@@ -10,11 +9,11 @@ taken out. It assumes nothing about the project beyond the presence of a reposit
 
 ## Project version first
 
-If the current repository contains `.claude/skills/backlog/SKILL.md` and that file is
-not the one you are reading, read it and follow it instead of this file.
+The project's own version of this skill, where one exists, is the one to follow. If you
+are reading another copy, read the project's version and follow it instead.
 
-Where the project's own documentation (for example `CONTRIBUTING.md` or `CLAUDE.md`)
-sets a different convention, the project's convention wins over this skill.
+Where the project's own documentation (for example `CONTRIBUTING.md`) sets a different
+convention, the project's convention wins over this skill.
 
 ## backlog.md
 

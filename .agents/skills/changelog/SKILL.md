@@ -1,7 +1,6 @@
 ---
 name: changelog
 description: Maintain CHANGELOG.md for users, not developers — Keep a Changelog format, user-visible changes only, the six standard sections, strict entry format, and the release procedure.
-argument-hint: "[change to record | release X.Y.Z]"
 ---
 
 Format and rules for maintaining `CHANGELOG.md`. Use this skill when adding an entry,
@@ -9,11 +8,11 @@ reviewing whether a change belongs in the changelog, or preparing a release sect
 
 ## Project version first
 
-If the current repository contains `.claude/skills/changelog/SKILL.md` and that file is
-not the one you are reading, read it and follow it instead of this file.
+The project's own version of this skill, where one exists, is the one to follow. If you
+are reading another copy, read the project's version and follow it instead.
 
-Where the project's own documentation (for example `CONTRIBUTING.md` or `CLAUDE.md`)
-sets a different convention, the project's convention wins over this skill.
+Where the project's own documentation (for example `CONTRIBUTING.md`) sets a different
+convention, the project's convention wins over this skill.
 
 ## Existing changelogs
 

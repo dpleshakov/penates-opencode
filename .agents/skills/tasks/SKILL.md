@@ -1,7 +1,6 @@
 ---
 name: tasks
 description: Universal task-file workflow — create a structured tasks file for work that starts now and needs a plan agreed with the user, and execute it step by step, tracking what is done vs. pending in any project. Not for fixing review findings, a single fix, or another change done directly. No project-specific assumptions.
-argument-hint: "[feature description to break down | path to a tasks file]"
 ---
 
 A portable, file-based way to record and track work in any repository. It keeps
@@ -11,11 +10,11 @@ tooling or project files and imposes no fixed task categories.
 
 ## Project version first
 
-If the current repository contains `.claude/skills/tasks/SKILL.md` and that file is
-not the one you are reading, read it and follow it instead of this file.
+The project's own version of this skill, where one exists, is the one to follow. If you
+are reading another copy, read the project's version and follow it instead.
 
-Where the project's own documentation (for example `CONTRIBUTING.md` or `CLAUDE.md`)
-sets a different convention, the project's convention wins over this skill.
+Where the project's own documentation (for example `CONTRIBUTING.md`) sets a different
+convention, the project's convention wins over this skill.
 
 ## When a tasks file is warranted
 
