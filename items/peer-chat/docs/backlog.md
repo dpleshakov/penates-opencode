@@ -43,3 +43,21 @@ server on one SQLite db. The deferred fix shape: agent-per-pane pinning through 
 If upstream restores a `--model` flag, the `-l name=model` specs come back as the mechanism.
 **Blocked until:** a concrete need for a room with per-pane models, or upstream restoring `--model`
 **Added:** 2026-12-19, in this item's documentation pass
+
+### `docstring-unknown-wording`
+**Goal:** The `peer-chat` docstring's `unknown` examples are all screens the classifier genuinely cannot read.
+**Context:** The module docstring lists "command menu" among the `unknown` states, but a screen with the slash-command menu open still carries the composer box
+and classifies as `draft` — `slash_menu_visible` requires that state, and the control operations depend on it. The list entry can only mean the ctrl+p command
+palette, a dialog without the rule line; the architecture document dropped the phrase from its own `unknown` list for that reason. Known fix: name the palette,
+not the command menu — a wording patch of the script, so it takes a version bump and an install; a patch of the item, taken when a content change next opens the
+file.
+**Added:** 2026-12-19, in the final gate of the documentation pass
+
+### `usage-tail-unpinned`
+**Goal:** The `-h` test pins the whole usage block, so a header insertion cannot silently drop its tail.
+**Context:** `usage` prints the header comment block by the fixed range `sed -n '2,25p'`, and the test pins only the block's head ("Manage a two-opencode
+peer-chat room") and the `set -euo pipefail` line out of the output. An insertion that grows the header past line 25 leaves every assertion passing while `-h`
+silently drops the block's tail — the 0.1.4 regression the test was written for, on its other flank. Known fix: assert a distinctive string from the block's
+last line ("enabled for the room.") or derive the range end from the `set` sentinel. A content change with its tests, so it takes a version bump and an install;
+a patch of the item, taken when a content change next opens these files.
+**Added:** 2026-12-19, in the final gate of the documentation pass
