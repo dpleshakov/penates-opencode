@@ -8,9 +8,9 @@ commit to commit. It was the first item born in the kit with no predecessor in t
 The format follows its readers. The subject is read in bulk, scrolling through one-line surfaces: hosting-platform commit lists and blame summaries truncate
 around seventy characters, and a local `git log --oneline` line carries the hash and decorations beside the subject within the terminal's width — a long subject
 wraps or truncates in the very surfaces that scan it, breaking the index it lives in. The body is read rarely and deliberately, dug up through blame or bisect
-by someone who was not part of the session. The body is written for that reader, not for the reviewer approving the
-change: the pull request description serves the reviewer, and rejected alternatives belong there, where they are weighed. History keeps the motivation of the
-accepted change only. This division makes the skill a sibling of `pr` — two fixed formats for two artifacts — rather than a general prose layer.
+by someone who was not part of the session. The body is written for that reader, not for the reviewer approving the change: the pull request description serves
+the reviewer, and rejected alternatives belong there, where they are weighed. History keeps the motivation of the accepted change only. This division makes the
+skill a sibling of `pr` — two fixed formats for two artifacts — rather than a general prose layer.
 
 ## What the body is for
 
