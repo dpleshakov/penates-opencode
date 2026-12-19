@@ -75,6 +75,27 @@ test("a name-prefix pair without remotes is marked as duplicates", async (t) => 
   assert.deepEqual(duplicates.map((finding) => finding.message), ['duplicate pockets: "alpha" is a name-prefix of "alpha-two"'])
 })
 
+test("a pocket record on the shared pocket is a dead file, never a duplicate pair", async (t) => {
+  const { root, vault } = await fixture(t)
+  await vault.write({ pocket: "penates", topic: "t", kind: "memory", text: "first", create: true })
+  await vault.write({ pocket: "global", topic: "t", kind: "memory", text: "first", create: true })
+  await writeFile(join(root, "penates", "_pocket.json"), '{\n  "remote": "git@github.com:me/penates",\n  "roots": {}\n}\n')
+  // A stale, hand-made record: the same remote as penates and a root vote
+  // for good measure. The role decides — the record is a dead file, and it
+  // pairs with no project pocket, its remote included.
+  await writeFile(
+    join(root, "global", "_pocket.json"),
+    '{\n  "remote": "git@github.com:me/penates",\n  "roots": { "/home/u/proj": { "count": 9, "last": "2026-12-14" } }\n}\n',
+  )
+  const findings = await vault.review()
+  const duplicates = findings.filter((finding) => finding.code === "duplicate-pockets")
+  assert.deepEqual(duplicates, [])
+  const dead = findings.filter((finding) => finding.code === "dead-record")
+  assert.deepEqual(dead.map((finding) => finding.message), [
+    'the shared pocket "global" carries a pocket record (_pocket.json) — a dead file: the shared pocket takes no record, remove it by hand',
+  ])
+})
+
 function fabricatedTopic(pocket: string, n: number): TopicInfo {
   return {
     pocket,

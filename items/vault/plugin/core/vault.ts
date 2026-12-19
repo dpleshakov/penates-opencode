@@ -220,15 +220,17 @@ export class Vault {
 
   /** The pocket a directory most likely belongs to, by the roots the pocket
    * was written from — the git checkout, or the folder itself outside git;
-   * null when nothing was written from there yet. */
+   * null when nothing was written from there yet. The shared pocket never
+   * votes: it is every project's, and its record — a stale, hand-made one
+   * may exist — is not even read. */
   async hint(directory: string): Promise<PocketHint | null> {
     const root = await this.sessionRoot(directory)
-    const pockets = await this.listPockets()
+    const candidates = (await this.listPockets()).filter((pocket) => !isSharedPocket(pocket))
     const metas = new Map<string, PocketMeta | null>()
-    for (const pocket of pockets) {
+    for (const pocket of candidates) {
       metas.set(pocket, parsePocketMeta(await readText(join(this.pocketDir(pocket), POCKET_META_FILE))))
     }
-    return hintForRoot(pockets, metas, root)
+    return hintForRoot(candidates, metas, root)
   }
 
   /** The start view: the pockets, an optional hint, and the `global` pocket

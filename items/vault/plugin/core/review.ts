@@ -1,12 +1,13 @@
 /**
  * The mechanical review of the vault: what a machine can see without
- * deciding anything — expired todos, duplicate pockets, files that disagree with
- * their representation, views grown over the limits. It only marks; what
- * to merge, rewrite or delete is the dream's judgment.
+ * deciding anything — expired todos, duplicate pockets, a dead record on
+ * the shared pocket, files that disagree with their representation, views
+ * grown over the limits. It only marks; what to merge, rewrite or delete
+ * is the dream's judgment.
  */
 
 import type { TopicInfo } from "./document.ts"
-import type { PocketMeta } from "./pocket.ts"
+import { isSharedPocket, POCKET_META_FILE, SHARED_POCKET, type PocketMeta } from "./pocket.ts"
 import { dateProblem } from "./text.ts"
 import { POCKET_VIEW_LINES, RECENT_ENTRIES, START_VIEW_LINES, renderPocketView, renderStartView } from "./view.ts"
 
@@ -17,6 +18,7 @@ export type ReviewCode =
   | "topic-without-summary"
   | "unreadable-header"
   | "duplicate-pockets"
+  | "dead-record"
   | "view-size"
 
 export interface ReviewFinding {
@@ -60,13 +62,26 @@ function topicFindings(bundle: ReviewPocket, today: string): ReviewFinding[] {
 }
 
 /** Duplicate pockets: two names for one project waiting to confuse the hint and
- * the search. The remote is exact; the prefix is a mechanical suspicion. */
+ * the search. The remote is exact; the prefix is a mechanical suspicion. The
+ * comparison runs over project pockets alone — the shared pocket is every
+ * project's, and its remote would pair it with each one here. A pocket record
+ * on the shared pocket is a dead file instead: the role decides, the writer
+ * takes no record, so a stale, hand-made one is marked for removal by hand. */
 function duplicateFindings(pockets: readonly ReviewPocket[]): ReviewFinding[] {
   const findings: ReviewFinding[] = []
-  for (let one = 0; one < pockets.length; one++) {
-    for (let two = one + 1; two < pockets.length; two++) {
-      const first = pockets[one]
-      const second = pockets[two]
+  for (const bundle of pockets) {
+    if (isSharedPocket(bundle.pocket) && bundle.meta !== null) {
+      findings.push({
+        code: "dead-record",
+        message: `the shared pocket "${bundle.pocket}" carries a pocket record (${POCKET_META_FILE}) — a dead file: the shared pocket takes no record, remove it by hand`,
+      })
+    }
+  }
+  const project = pockets.filter((bundle) => !isSharedPocket(bundle.pocket))
+  for (let one = 0; one < project.length; one++) {
+    for (let two = one + 1; two < project.length; two++) {
+      const first = project[one]
+      const second = project[two]
       const remote = first.meta?.remote
       if (remote && second.meta?.remote === remote) {
         findings.push({
@@ -100,13 +115,13 @@ function sizeFindings(input: ReviewInput): ReviewFinding[] {
       findings.push({ code: "view-size", message: `the view of pocket "${bundle.pocket}" is ${lines} lines, over the ${POCKET_VIEW_LINES}-line limit` })
     }
   }
-  const global = input.pockets.find((bundle) => bundle.pocket === "global")
-  if (global) {
+  const shared = input.pockets.find((bundle) => bundle.pocket === SHARED_POCKET)
+  if (shared) {
     const view = renderStartView(
       input.root,
       input.pockets.map((bundle) => bundle.pocket),
       null,
-      renderPocketView("global", global.directory, global.topics, input.today, 0),
+      renderPocketView(SHARED_POCKET, shared.directory, shared.topics, input.today, 0),
     )
     const lines = view.split("\n").length
     if (lines > START_VIEW_LINES) {
