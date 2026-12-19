@@ -23,6 +23,21 @@ of truth for its items; installed copies belong to penates and its locks.
 - The peer-chat skill is mechanism: the transport, how to use it, and what an exchange between agents is. Roles, hierarchy and rules of conduct belong to the
   prompts that set a room up (such as `/peer-lead`), never to the skill.
 
+## Documentation
+
+- An item keeps its own records in `items/<id>/docs/`: design documents and work records together — `concept.md` for what the item is and why, `architecture.md`
+  for how it is built, `backlog.md`, `tech-debt.md`, the tasks files, and their `archive/`. The folder appears when the item first needs one of these; an item
+  whose installed texts carry everything has none.
+- The repository keeps no records of its own: no backlog, no tech debt, no tasks files outside items. Work on the kit — the README, this file, `kit.yaml` — and
+  changes that sweep items are done directly, their reasoning in the commit messages.
+- The process skills live in `.agents/skills/` — `backlog`, `tasks`, `tech-debt`, `changelog` — and are followed as written with one deviation: their records
+  live per item, not per repository. Each skill permits this by its clause that a project's own convention wins over the skill.
+- The skills are tooling, not content: the 160-column limit does not apply to them — `.editorconfig` unsets it for `.agents/skills/` — and they change by
+  whole-file replacement, not in-place edits, so their copies in other projects stay comparable.
+- An item's `docs/` is never listed in `contributes`: it stays in the kit checkout, is not installed, and does not move the item's version.
+- An item's `CHANGELOG.md` lives in the item root, never in `docs/`: penates reads it there at major updates, and `docs/` is never installed.
+- A change that alters documented behavior updates the document in the same commit.
+
 ## Branching
 
 - Work grows in feature branches, never as direct commits to main: a change sitting on main cannot be set aside, reviewed, or carried over separately from the
