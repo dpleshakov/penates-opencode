@@ -19,7 +19,7 @@ Findings of this class are the author's call — `--fix` does not remove or rewo
 ## The law is not in the skill
 
 The skill is the mechanism; the rule that makes it mandatory lives elsewhere — in the section the item installs into the target's AGENTS.md (`gate.md`), which
-carries the rule with its own reasoning. The rule exists because a session was once seen gating its own commits this way and that proved right, and the user
-asked for it as a standing law. Two decisions shape the section. No exemption for small commits — the skill already lightens small changes, all four checklists
-worked directly with no subagent fan-out, and the tooling phase is the accepted price. And the range gate: per-commit verdicts do not see what a series
-accumulates, so the section orders the whole range gated before it leaves the machine.
+carries the rule with its own reasoning. The rule exists because a session was once seen gating its own commits this way, and that proved right. Two decisions
+shape the section. No exemption for small commits — the skill already lightens small changes: the four checklists are worked through directly, without
+subagents, and the tooling phase is the price of every commit. And the range gate: per-commit verdicts do not see what a series accumulates, so the section
+orders the whole range gated before it leaves the machine.
