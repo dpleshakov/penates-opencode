@@ -72,7 +72,7 @@ async function v1(t: TestContext): Promise<string> {
     join(root, "penates", "INDEX.md"),
     "# INDEX\n\n## Entries\n\n- 2026-11-04 project start — see memory/project-start.md\n- 2026-11-05 the architecture map — see docs/architecture.md\n",
   )
-  await writeFile(join(root, "penates", "memory", "project-start.md"), "# Start\n\n- 2026-11-04 tfscli reference\n")
+  await writeFile(join(root, "penates", "memory", "project-start.md"), "# Start\n\n- 2026-11-04 a project reference\n")
   await writeFile(join(root, "penates", "docs", "architecture.md"), "# Architecture\n\nThe kit is a tree of items.\n")
   await writeFile(
     join(root, "penates", "vault.json"),
