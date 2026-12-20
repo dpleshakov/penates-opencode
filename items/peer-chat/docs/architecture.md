@@ -12,8 +12,8 @@ in bash, `peer-chat` in Python 3, standard library only — plus the skill, the 
 - `peer-chat` (Python) — the transport and the two control operations. All tmux access goes through one wrapper that gives a failed call a 15 s timeout and
   turns it into a `RuntimeError` naming the call's head; the transport's functions take the shell callable as a parameter (`sh=tmux`) — the seam the tests drive
   with fakes — while `run_operation` and `main`, which compose them, are tested by patching.
-- `SKILL.md` is the protocol both agents follow; `README.md` is the operator's short reference; `peer-lead.md` is the `/peer-lead` command. The `NAME_RE`
-  contract spans the two scripts and is pinned by a test that reads peer-room's source.
+- `SKILL.md` is the protocol both agents follow; `README.md` is the operator's cheat sheet; `peer-lead.md` is the `/peer-lead` command. The `NAME_RE` contract
+  spans the two scripts and is pinned by a test that reads peer-room's source.
 - `tests/` — 74 tests across two files: screen fixtures and classification, target resolution, identity and control probes, the send transactions, and
   peer-room's close/list ladder.
 

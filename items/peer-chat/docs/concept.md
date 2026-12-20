@@ -84,11 +84,11 @@ to the prompts that set a room up, `/peer-lead` being the first; the law is stat
 the work stays in the session. The split it assigns — the lead answers for the whole result, the worker writes and commits one task at a time — is
 `peer-lead.md`'s own text; what this document carries is how the split got its shape.
 
-Commit ownership changed once. Until 2026-11-22 process calls belonged to the lead — decide and say so when the protocol assigns the call, raise the question
+Commit ownership changed once. From 2026-11-22 process calls belonged to the lead — decide and say so when the protocol assigns the call, raise the question
 when ownership is genuinely unclear, never decide silently; the rule followed a worker that committed five fixes itself, reading "review, gate, commit" as its
-own pipeline. Since 0.7.0 (2026-12-15) the worker commits its own task — one commit, the hash in the report, no push — and the lead reads every commit and
-checks the whole branch once, before it returns to main. The reason: reviewing, checking and committing every task in the lead's pane grew the one long-lived
-context of the room while the worker idled; the worker's session is fresh per task, so the per-commit work costs nothing that lasts.
+own pipeline. The flip came with 0.7.0 (2026-12-15): the worker commits its own task — one commit, the hash in the report, no push — and the lead reads every
+commit and checks the whole branch once, before it returns to main. The reason: reviewing, checking and committing every task in the lead's pane grew the one
+long-lived context of the room while the worker idled; the worker's session is fresh per task, so the per-commit work costs nothing that lasts.
 
 `peer-lead.md` names neither AGENTS.md nor preflight: the worker is the same agent with AGENTS.md loaded, so the gate-before-commit requirement AGENTS.md
 already carries makes the handover work by itself — no fact is duplicated into prompts.
@@ -114,7 +114,7 @@ does not nest them.
 
 First built 2026-10-26, acceptance-tested 2026-10-29, evolved v1 → v3.3 through 2026-11-06 in the opencode configuration repository, then moved into the kit on
 2026-11-18 (0.1.0). The item was reviewed before it was first handed over — five review agents and a manual pass over the first ~1950 lines, the findings
-landing as a separate commit that grew the suite 51 → 69 — and two lead-and-worker rooms have run it to completion: one with the worker writing the shared tree
-(2026-11), one with the worker read-only in a clone (2026-12).
+landing as a separate commit that grew the suite 51 → 69 — and two lead-and-worker rooms have run it to completion: one with the worker writing in the room's
+shared working tree (2026-11), one with the worker read-only in a clone of the repository (2026-12).
 
 The scripts' structure, the host facts they rest on, and the method of verification are in `docs/architecture.md`.
