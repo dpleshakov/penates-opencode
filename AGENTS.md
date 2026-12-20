@@ -33,8 +33,9 @@ of truth for its items; installed copies belong to penates and its locks.
   incident remains only as the reason for a decision, without the story of the session around it.
 - The repository keeps no records of its own: no backlog, no tasks files outside items. Work on the kit — the README, this file, `kit.yaml` — and
   changes that sweep items are done directly, their reasoning in the commit messages.
-- The process skills live in `.agents/skills/` — `backlog`, `tasks`, `changelog` — and are followed as written with one deviation: their records live per item,
-  not per repository. Each skill permits this by its clause that a project's own convention wins over the skill.
+- The process skills live in `.agents/skills/` — `backlog`, `tasks`, `changelog` — and are followed as written with two deviations: their records live per item,
+  not per repository, and a register pass may reword the text of a `Done` task without touching its status or outcome. Each skill permits the first by its
+  clause that a project's own convention wins over the skill; the second follows from the records rule above.
 - Deferred problems are backlog entries like any other accepted-for-later work: why the entry is parked — not important, needs research, or accepted for later —
   and what is already known about the fix go in its Context. `tech-debt.md` is not kept and the `tech-debt` skill is not installed; the backlog skill's
   exclusion of a "known problem deliberately left unfixed" names the register this project does not keep and does not apply here.
