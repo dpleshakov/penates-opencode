@@ -28,9 +28,9 @@ of truth for its items; installed copies belong to penates and its locks.
 - An item keeps its own records in `items/<id>/docs/`: design documents and work records together — `concept.md` for what the item is and why, `architecture.md`
   for how it is built, `backlog.md`, the tasks files, and their `archive/`. The folder appears when the item first needs one of these; an item
   whose installed texts carry everything has none.
-- The records are written as a public project's documentation, for a reader who was not in the session: a decision stands with its reason and names no requester
-  — not who asked for it, who declined what, nor the machine it happened on. "The user" appears only as a role of the mechanism; an incident stays where it is
-  the reason for a decision, without the story of the session around it.
+- The records are written as a public project's documentation, for a reader who was not in the session: a decision stands with its reason and names neither the
+  people nor the place — not who asked for it, who declined what, nor the machine it happened on. "The user" appears only as a role of the mechanism; an
+  incident remains only as the reason for a decision, without the story of the session around it.
 - The repository keeps no records of its own: no backlog, no tasks files outside items. Work on the kit — the README, this file, `kit.yaml` — and
   changes that sweep items are done directly, their reasoning in the commit messages.
 - The process skills live in `.agents/skills/` — `backlog`, `tasks`, `changelog` — and are followed as written with one deviation: their records live per item,
