@@ -12,7 +12,7 @@ The defect: every `vault.write` that carried the session's directory recorded th
 directory left it carrying that project's root and remote; the review then reported a false duplicate, and the hint — alphabetical on a tie — could name the
 shared pocket for a project directory. The record had been cleaned by hand twice and returned with every such write.
 
-The design, agreed with the user before the room opened:
+The design, settled before the room opened:
 
 - Role, not data. The shared pocket is a role held by the reserved name `global`: one constant and one predicate in the core. No `scope` field and no registry
   entry — the vault has no registry by design.

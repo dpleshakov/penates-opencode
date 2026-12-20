@@ -12,11 +12,11 @@ one line saying what it is — the agent's own record of past observations, data
 
 ### `file-rules-scoped-to-dreamer`
 **Goal:** Only the dreaming agent edits topic files by hand; every other session, subagents included, reaches memory through the tools only.
-**Context:** The `external_directory` and `edit` rules on the vault path — the README's Permissions names them as rules that stay; in the config they are the
-user's own — apply to every session, subagents included. They bypass the child-session guard and the rule that memory lands through the tool: no prompt, no
-header update, no date. In plan mode the config's allow also wins over the plan agent's deny, because config rules are appended last and the last match wins.
-Known fix: an agent configuration for the dreamer carrying the two rules, contributed by the item, and the two global rules retired. The change reaches the
-config repository — the class of edit the port's third permission gated. It is not urgent while the dream runs only on the user's word.
+**Context:** The `external_directory` and `edit` rules on the vault path — the README's Permissions names them as rules that stay; in the target's configuration
+they are the user's own — apply to every session, subagents included. They bypass the child-session guard and the rule that memory lands through the tool: no
+prompt, no header update, no date. In plan mode the config's allow also wins over the plan agent's deny, because config rules are appended last and the last
+match wins. Known fix: an agent configuration for the dreamer carrying the two rules, contributed by the item, and the two global rules retired. The change
+reaches the configuration repository — an edit outside the kit. It is not urgent while the dream runs only on the user's word.
 **Added:** 2026-12-19, in the final gate over the branch `vault-v2` (2026-12-17)
 
 ### `git-calls-outside-root-lock`
@@ -74,7 +74,7 @@ removing. Accepted for later: a matter of quality — nothing breaks while the n
 ### `retired-vocabulary-guard`
 **Goal:** The write path keeps the vocabulary the item retired out of the vault.
 **Context:** The terminology change of 0.8.0 replaced the item's invented words with standard ones — reminder, marker, dream log entry, subscription loop,
-brief, interrupted, duplicate, limit, snapshot, exception, wiring — and swept the item and, by hand, the prose of one live vault. Nothing stops a dream that
+brief, interrupted, duplicate, limit, snapshot, exception, wiring — and swept the item and, by hand, the prose of a live vault. Nothing stops a dream that
 replays an old session from writing the old words again: `vault.write` inspects status words and secrets, not the retired vocabulary. Known fix: a check in
 `core/text.ts` on the mapping of that change. Parked at the audit that swept the words; accepted for later.
 **Added:** 2026-12-19, in the audit of the retired vocabulary (2026-12-19)

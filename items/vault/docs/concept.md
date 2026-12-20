@@ -48,8 +48,9 @@ exist on one machine, which is an argument against synchronization by default; a
 ## Lineage
 
 The vault was born on 2026-10-27 as a skill with a Python resolver — `vault-v1` in the kit, its record in `items/vault-v1/docs/`. The design session of
-2026-12-13 turned it into a plugin with tools; the work ran on a branch to 2026-12-17, and the item landed as `vault` on 2026-12-18, the live vault migrated by
-`vault.migrate`. The work is recorded in the archived task files under `docs/archive/`. `vault-v1` stays in the kit as the migration's source format, available
-for a machine on the opencode v1 line; the naming law that makes the v2 form the norm and the v1 form the exotic is recorded in `items/done/docs/concept.md`.
+2026-12-13 turned it into a plugin with tools; the work ran on a branch to 2026-12-17, and the item landed as `vault` on 2026-12-18, with the first live
+migration run through `vault.migrate`. The work is recorded in the archived task files under `docs/archive/`. `vault-v1` stays in the kit as the migration's
+source format, available for a machine on the opencode v1 line; the naming law that makes the v2 form the norm and the v1 form the exotic is recorded in
+`items/done/docs/concept.md`.
 
 The plugin's structure, its invariants and the host facts it rests on are in `docs/architecture.md`.

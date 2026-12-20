@@ -8,11 +8,11 @@ Recorded on 2026-12-19, after the fact, from the work order of the port — its 
 `vault-v2`, after the eight tasks of the port (`archive/2026-12-14-tasks-vault-port.md`), in the same lead-and-worker arrangement: a fresh lead session, and a
 fresh worker session per task.
 
-The user folded the format-and-migration mechanism in as a regular capability of the item. The migration of the port was a one-off script in the kit checkout;
-the vault is data with a schema — the layout has a counter of its own, and the move from the old layout is the item's own mechanism. The boundary of the
-mechanism: the plugin detects and reports, and nothing migrates at a session's start — the migration runs only on the user's word. Why not at start: uneven data
-needs a decision, and the migration stops on it, with nobody to ask in a hook; the tree cannot be rewritten whole under a lock while a dream edits files by
-hand; the only irreversible moment is the swap of the live vault.
+The format-and-migration mechanism became a regular capability of the item. The migration of the port was a one-off script in the kit checkout; the vault is
+data with a schema — the layout has a counter of its own, and the move from the old layout is the item's own mechanism. The boundary of the mechanism: the
+plugin detects and reports, and nothing migrates at a session's start — the migration runs only on the user's word. Why not at start: uneven data needs a
+decision, and the migration stops on it, with nobody to ask in a hook; the tree cannot be rewritten whole under a lock while a dream edits files by hand; the
+only irreversible moment is the swap of the live vault.
 
 The marker is `_vault.json` at the root, `{"format": 1}`. Its counter belongs to the layout, not to the item's version: the item changes with every wording, the
 format only when the layout or the meaning of the data moves; an added header key does not raise it. Format 1 is the plugin's first — the "2" in the branch's
@@ -22,8 +22,8 @@ log entry — or the first write would leave the vault unmarked, that is, locked
 Seven states. `fresh`: no root or an empty one, writable, marked by the first write. `legacy`: no marker but the v1 signs — the registry at the root, an INDEX
 in a pocket — format 0. `current`: the marker names this plugin's format. `older` and `newer`: the marker is behind or ahead of it. `unknown`: populated without
 marker and without signs, or a marker that will not read. `interrupted`: nothing at the vault path while a `<root>.prev-<day>` backup sits beside it — added by
-the review of TASK-02. Two decisions behind them: an unmarked vault counts as format 0, not as current — the user's rule, which assumes nothing silently; an
-empty root is the one exception, or a first session on a new machine would migrate nothing.
+the review of TASK-02. Two decisions behind them: an unmarked vault counts as format 0, not as current — a rule that assumes nothing silently; an empty root is
+the one exception, or a first session on a new machine would migrate nothing.
 
 The gate sits in the core, at one point, never in `index.ts` — wiring without tests takes no policy. On any state but the two open ones, `fresh` and `current`,
 the start view shows a notice instead of pockets; the pocket view, search, review, write, dream and the dream brief refuse with `VaultError("vault-format")`;
@@ -73,9 +73,9 @@ terminology change of 0.8.0.
 Review round, two commits on top. `classifyFormat`: the marker decides before emptiness — `fresh` does not shadow it. `formatStamp` in `dream.ts`
 (`formatTimestamp` since 0.8.0) got its name back: the task's earlier rename of it had avoided a name collision the barrel never had. And the write path:
 `write` enters the root's queue as its first statement, before any await; inside it — the format gate, the input checks, the pocket and file queues. Both
-properties hold: a locked vault answers "locked" to any call, and parallel writes land in call order. The lead's brief had put the gate before the input checks
-for a cosmetic gain — which refusal comes first — and the asynchronous format read, placed ahead of the pocket queue, reordered writes by read completion; the
-worker had warned of it in the first report; the concurrency test of call order was weakened to pass and restored by the next commit.
+properties hold: a locked vault answers "locked" to any call, and parallel writes land in call order. The brief had put the gate before the input checks for a
+cosmetic gain — which refusal comes first — and the asynchronous format read, placed ahead of the pocket queue, reordered writes by read completion; the first
+report had warned of it; the concurrency test of call order was weakened to pass and restored by the next commit.
 **Definition of done:** `node --test` green — 139 tests, 138 green, one skipped; the core's start view on the live v1 vault, read-only, shows the format 0
 notice; on an empty directory, the ordinary view.
 **Status:** Done
@@ -111,8 +111,8 @@ the tool's id joins the removal list; the session state carries the format; `sho
 captured view after a successful migration lives in tested functions; `index.ts` only calls them: it reads the format with the view and resets the view after
 `migrate`. The notice in `core/format.ts` names the tool — a locked session may not have loaded the skill.
 
-Review round, one commit on top: the reminder is silenced on `unknown` as well. The lead's error: the phrase "an unknown format does not silence" meant a format
-that was never read, and the worker read it as the state `unknown`; the ambiguity was the brief's, and the brief was reworded.
+Review round, one commit on top: the reminder is silenced on `unknown` as well. The phrase "an unknown format does not silence" meant a format that was never
+read and was read as the state `unknown`; the ambiguity was the brief's, and the brief was reworded.
 **Definition of done:** Tests green — six tools, the tool's id in the removal list, the archive reminder on a locked format: 159 tests, 158 green, one skipped;
 the `index.ts` wiring read by the lead.
 **Status:** Done
@@ -121,10 +121,10 @@ the `index.ts` wiring read by the lead.
 **Description:** `SKILL.md` gains the format section: the notice means telling the user and starting nothing by itself; after the migration the tools work at
 once. `README.md`: six tools; `migrate.ts` among the installed files and how it runs; `_vault.json` in Storage; the migration section rewritten. `item.yaml`:
 `plugin/migrate.ts` to `plugins/vault/migrate.ts` — the file moves from the item's root into `plugin/`, because its relative import of the core must match the
-installed layout: at the root the import lived only in the kit checkout, and the installed command failed with `ERR_MODULE_NOT_FOUND` — the worker found it and
-proved it by an install build; the lead's plan had missed it. The README names two refusals cleared by hand — a backup name taken the same day, and a full
-`<root>.new` without the build marker, a run stopped between the verify and the swap. The format section lists the seven states and what closes each; the CLI's
-three commands carry the installed path.
+installed layout: at the root the import lived only in the kit checkout, and the installed command failed with `ERR_MODULE_NOT_FOUND` — found and proved by an
+install build; the brief had missed it. The README names two refusals cleared by hand — a backup name taken the same day, and a full `<root>.new` without the
+build marker, a run stopped between the verify and the swap. The format section lists the seven states and what closes each; the CLI's three commands carry the
+installed path.
 
 Review round, one commit on top: the nits of the format texts.
 **Definition of done:** The README's list of installed files equals `item.yaml`; the texts pass the lead's review; the gate runs before the commit.
@@ -183,7 +183,7 @@ two commits on top carry the review's detector fixes.
 
 Review round, two commits on top, with the lead's measurement of the detector: a lookbehind for the opaque-key rule without `=`, and a letter boundary before
 the keywords; the suffix `[_-]key` without a bare `key`, and the letter cases of the Basic scheme spelled out. A deviation from the letter of the brief was
-accepted: the case-insensitive flag would have blinded the check for a mixed-case value — the worker was right.
+accepted: the case-insensitive flag would have blinded the check for a mixed-case value.
 **Definition of done:** Tests green — 178, 177 green, one skipped; the dry run of the live v1 vault gives the same report — seven pockets, 69 topics, 84 files —
 with the source hash intact; a full run on a dated copy is verified, the backup beside.
 **Status:** Done

@@ -4,9 +4,9 @@
 
 ## Context
 
-Recorded on 2026-12-19, after the fact, from the work order the lead kept in the agent's vault and from its review entries; the work ran from 2026-12-14 to
-2026-12-16 on the branch `vault-v2`. The room had a lead and a worker: the lead decomposed, reviewed every commit and accepted; the worker wrote and committed,
-a fresh session per task; a review finding went back as the next brief, and its fix landed as a commit on top.
+Recorded on 2026-12-19, after the fact, from the lead's work order and its review entries; the work ran from 2026-12-14 to 2026-12-16 on the branch `vault-v2`.
+The room had a lead and a worker: the lead decomposed, reviewed every commit and accepted; the worker wrote and committed, a fresh session per task; a review
+finding went back as the next brief, and its fix landed as a commit on top.
 
 The port turned vault from a skill with a Python resolver into a plugin with tools. One division of labor held through all eight tasks: the skill carries the
 contract — when to read, what and where to write, the shape of an entry, the owner's stance — and the tools carry the mechanics, selecting no fact: the start
@@ -23,9 +23,9 @@ Decisions taken before the first task:
   would hang a question nobody sees.
 - No CHANGELOG: a new item at 0.1.0 has no history to log.
 
-Three permissions gated the live configuration, each on the user's explicit word: G1, an installation into the live config; G2, replacing the live vault with
-the migrated copy; G3, edits to the files of the config repository. On 2026-12-16 the user ordered the change: tasks 7 and 8 to completion first, leaving a
-finished item that is ready to apply and not applied, with the smoke test and the permissions to install after. The permissions closed on 2026-12-18;
+Three permissions gated the live configuration, each granted explicitly: G1, an installation into the live config; G2, replacing the live vault with the
+migrated copy; G3, edits to the files of the config repository. On 2026-12-16 the order changed: tasks 7 and 8 to completion first, leaving a finished item that
+is ready to apply and not applied, with the smoke test and the permissions to install after. The permissions closed on 2026-12-18;
 `archive/2026-12-18-tasks-vault-landing.md` records how.
 
 ---
@@ -50,9 +50,9 @@ Decisions that held for the rest of the port:
 - A folder without git is its own root — otherwise a sandbox and a hidden configuration directory are never hinted.
 - The status words sit in one exported list, the skill's four words first.
 
-The core began as a draft written before the room settled on a single writer; the worker took it as a draft. No `tsc` ran on the machine and none could be
-installed from the network: the types are stripped at runtime, the tests are the guarantee, and the README says so. The fallback of `decodeScalar` for a broken
-double quote was fixed — it could return an empty string instead of `undefined`.
+The core began as a draft written before the room settled on a single writer; the worker took it as a draft. No `tsc` was available: the types are stripped at
+runtime, the tests are the guarantee, and the README says so. The fallback of `decodeScalar` for a broken double quote was fixed — it could return an empty
+string instead of `undefined`.
 **Definition of done:** `node --test` is green from the item's directory; no module of the core imports `@opencode/plugin`.
 **Status:** Done
 
@@ -75,7 +75,7 @@ reminder is wired behind a flag, off, as the Context decided.
 A defect of this task surfaced at TASK-05: the shared `execute` body marked the session as having written after every vault call, reads included, so the
 reminder never came after a read. TASK-05's review round fixed it with `marksAsWrite` in the adapter, tested over every tool.
 **Definition of done:** A smoke test in an installed opencode: the start view present for a top-level session and absent for a subagent; `/done` after edits
-without a write gives exactly one reminder, after a write none. The smoke test was never run as written: on 2026-12-18 the user chose the permanent installation
+without a write gives exactly one reminder, after a write none. The smoke test was never run as written: on 2026-12-18 the permanent installation was chosen
 directly, without a smoke test on a copy. The start view was seen in a top-level session; the removal of the tools from subagents and the reminder were not
 exercised.
 **Status:** Done
@@ -142,9 +142,9 @@ memory through the tools is allowed; only the user starts a dream. The resolver'
 INDEX, members.
 
 `README.md`: what the item is and what it installs; `memory → allow`; the `external_directory` and `edit` rules on the vault path — the dream reshapes topic
-files by hand; the migration in three steps; `VAULT_DIR`; the idle flag; an honest note on types: no `tsc` on the machine, the types stripped at runtime, the
-tests the guarantee, and how to run them. Drafts for G3 waited in the README for the user's review: a `### Vault` paragraph for AGENTS.md, the `memory → allow`
-element for `opencode.json`, and the resolver's two shell rules to be removed by hand.
+files by hand; the migration in three steps; `VAULT_DIR`; the idle flag; a note on types: no `tsc` available, the types stripped at runtime, the tests the
+guarantee, and how to run them. Drafts for G3 waited in the README for review: a `### Vault` paragraph for AGENTS.md, the `memory → allow` element for
+`opencode.json`, and the resolver's two shell rules to be removed by hand.
 
 Review round, commits on top: the start view arrives in top-level sessions only, not in every session; the runtime named for the migration and the tests — node
 with type stripping by default, 23.6 or newer, or Bun; the README reflowed to one line per paragraph, as the writing skill asks — undone two days later by the
