@@ -67,7 +67,7 @@ test("the scalars a hand writes decode like the tool's own", () => {
   assert.equal(decodeScalar(""), undefined)
   assert.equal(decodeScalar("   "), undefined)
   assert.equal(encodeScalar("2027-03-13"), "2027-03-13")
-  assert.equal(encodeScalar(".config_opencode"), '".config_opencode"')
+  assert.equal(encodeScalar(".config"), '".config"')
   assert.equal(encodeScalar("a summary: with a colon"), JSON.stringify("a summary: with a colon"))
 })
 

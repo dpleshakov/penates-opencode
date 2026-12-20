@@ -7,7 +7,7 @@ test("a name is one filename-safe path component", () => {
   // The Cyrillic name sits in escapes, so the sources carry no raw
   // non-English letters; the letter check runs on real Cyrillic all the same.
   const cyrillic = "\u041f\u0440\u043e\u0435\u043a\u0442-1"
-  for (const name of ["global", "penates", "personal_penates-opencode", ".config_opencode", "a.b", "x_1", cyrillic]) {
+  for (const name of ["global", "penates", "personal_penates-opencode", ".config", "a.b", "x_1", cyrillic]) {
     assert.equal(nameProblem(name), null, name)
   }
   const refused: Array<[string, RegExp]> = [
@@ -172,7 +172,7 @@ test("status words come back as the words, in the order they appear", () => {
 })
 
 test("the closest names are those within a few edits or sharing the given name", () => {
-  const pockets = ["global", "penates", "personal_penates-opencode", "sandbox", "search-yandex-mcp", ".config_opencode"]
+  const pockets = ["global", "penates", "personal_penates-opencode", "sandbox", "notes", ".config"]
   assert.deepEqual(closestNames("Globl", pockets), ["global"])
   assert.deepEqual(closestNames("penats", pockets), ["penates"])
   assert.deepEqual(closestNames("penates-opencode", pockets), ["personal_penates-opencode", "penates"])
