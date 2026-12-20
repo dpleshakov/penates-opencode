@@ -14,11 +14,11 @@ Deny rules have a blind spot, and the plugin exists to close it. A denied tool i
 is easy to miss: a session that does not register the mode will look for workarounds or work through errors without connecting them to the mode. The plugin
 injects a short reminder into every ask session through the context hook — the same mechanism the built-in Plan mode reminder uses, re-created on each request
 and writing nothing to history. The reminder names the constraint and instructs the session to ask the user for a mode switch rather than work around the
-denial; that instruction exists because a live ask session once did exactly that.
+denial; that instruction exists because a live ask session once worked through the errors instead of asking for a mode switch.
 
 ## Stance in the kit
 
-The item is available, not installed, and the state is a decision rather than a lag: it was installed once to prove the item works end to end, then removed, and
-a plain `penates install` restores it. A session reading this item as available should read the state as this decision, not as an install that lagged.
+The item is optional: it was installed once to prove it works end to end and then removed, and an installation that leaves it out is complete by decision, not
+by lag. A plain `penates install` adds it on demand.
 
 The plugin API the reminder rests on exists only in the opencode v2 line; the item has no v1 counterpart, unlike the done and vault pairs.
