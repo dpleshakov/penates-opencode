@@ -112,7 +112,7 @@ captured view after a successful migration lives in tested functions; `index.ts`
 `migrate`. The notice in `core/format.ts` names the tool — a locked session may not have loaded the skill.
 
 Review round, one commit on top: the reminder is silenced on `unknown` as well. The phrase "an unknown format does not silence" meant a format that was never
-read and was read as the state `unknown`; the ambiguity was the brief's, and the brief was reworded.
+read; it was read as the state `unknown` — the ambiguity was the brief's, and the brief was reworded.
 **Definition of done:** Tests green — six tools, the tool's id in the removal list, the archive reminder on a locked format: 159 tests, 158 green, one skipped;
 the `index.ts` wiring read by the lead.
 **Status:** Done
