@@ -12,8 +12,8 @@ in bash, `peer-chat` in Python 3, standard library only — plus the skill, the 
 - `peer-chat` (Python) — the transport and the two control operations. All tmux access goes through one wrapper that gives a failed call a 15 s timeout and
   turns it into a `RuntimeError` naming the call's head; the transport's functions take the shell callable as a parameter (`sh=tmux`) — the seam the tests drive
   with fakes — while `run_operation` and `main`, which compose them, are tested by patching.
-- `SKILL.md` is the protocol both agents follow; `README.md` is the operator's cheat sheet; `peer-lead.md` is the `/peer-lead` command. The `NAME_RE` contract
-  spans the two scripts and is pinned by a test that reads peer-room's source.
+- `SKILL.md` is the protocol both agents follow; `README.md` is the operator's short reference; `peer-lead.md` is the `/peer-lead` command. The `NAME_RE`
+  contract spans the two scripts and is pinned by a test that reads peer-room's source.
 - `tests/` — 74 tests across two files: screen fixtures and classification, target resolution, identity and control probes, the send transactions, and
   peer-room's close/list ladder.
 
@@ -28,7 +28,7 @@ The room's facts live as tmux user options, set by `peer-room` at creation and r
 - The room name derives from the directory's basename (`.` and `:` become `-`), `-n` overrides; the room name is `[A-Za-z0-9_-]{1,64}`, the pane names
   `NAME_RE`, `^[A-Za-z0-9._-]{1,24}$` — one regex shared by both scripts, validated at creation and re-checked at send time, because a name one side accepts and
   the other refuses makes the room unusable for sending.
-- Read-back gotchas: the marker is read through `list-sessions -F` formats and awk, because `show-options` did not read a session user option back in this
+- Read-back constraints: the marker is read through `list-sessions -F` formats and awk, because `show-options` did not read a session user option back in this
   scope; and awk filters rooms before bash `read` splits the line, because `read` with IFS=tab collapses the empty marker field of a non-room session and shifts
   every column.
 - Each pane is launched by typing into it — `env PEER_CHAT_NAME=<name> PATH="$HOME/.local/bin:$PATH" opencode` plus Enter — a POSIX line, so the panes run
@@ -36,8 +36,8 @@ The room's facts live as tmux user options, set by `peer-room` at creation and r
 
 ## Host facts: the TUI
 
-Calibrated against opencode 2.2.5, the fixtures captured 2026-11-04; held unchanged through 2.5.1 — the search-yandex-mcp room of 2026-12-12, eight tasks with
-dozens of deliveries, refusals and retries, ran with no calibration change. A change of the host line re-derives these.
+Calibrated against opencode 2.2.5, the fixtures captured 2026-11-04; held unchanged through 2.5.1 — a room of 2026-12-12, eight tasks with dozens of deliveries,
+refusals and retries, ran with no calibration change. A change of the host line re-derives these.
 
 - The composer is a box of `┃` lines. The last box line above the `╹▀▀…` rule is the mode line (`Build · …`, `Plan · …`, or bare `Shell`); the box lines above
   it are the input area, blank or holding a placeholder when empty. The rule's `▀` run is the box's width — the box does not always span the pane, a sidebar or
@@ -116,8 +116,8 @@ each do in the peer pane.
   failures, not as live mis-delivery.
 - `FakeTmux` models one opencode pane's response to paste, backspace and Enter: corrupted pastes, a lagging Enter that waits in the pty, a swallowed Enter, a
   stuck backspace, a pane that dies mid-send, the command-menu rows. The transaction tests are the incident shapes, named for what they reproduce —
-  `enter_in_flight` is the duplicate a cleanup after Enter would have caused, a defect no live room had shown, found in the review of the declined writer-role
-  branch. The fake is a hypothesis about the TUI; a live room is the proof.
+  `enter_in_flight` is the duplicate a cleanup after Enter would have caused, a defect no live room had shown, found in the review of an unmerged branch. The
+  fake is a hypothesis about the TUI; a live room is the proof.
 - peer-room's destructive paths — the close/list ladder: not a room, the only room, several rooms, none — run for real against a fake tmux binary first on PATH,
   answering from a sessions file and logging every call.
 - Two pins hold the pair together: the shared `NAME_RE` is compared against peer-room's source, and `-h`'s line range is pinned to the comment block.

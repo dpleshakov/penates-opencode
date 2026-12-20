@@ -7,25 +7,25 @@ Accepted work that has not started yet, in priority order.
 **Context:** `classify` maps any `Plan · …` mode line to the `plan` state without looking at the composer, and the send path refuses that state before typing.
 The refusal is over-cautious: no live failure ever earned it, the Build and Plan screens differ only in the mode-line word, paste and Enter behave identically
 in both, and sending from a plan pane was never restricted — a plan-mode lead passes `--check`. It blocked two room moments: a review report that could not be
-delivered into a plan-mode beta pane (2026-12-15), and a briefing that died after a server restart (2026-12-16). The user does not want to switch panes to Build
-just so agents can talk. Known fix: one branch in `classify` — a plan pane with an empty composer is a typable target, the same as Build — tests for both mode
-lines and both sender modes, and the refusal wording updated.
-**Added:** 2026-12-19, from the vault's record of the user's ask (2026-12-15)
+delivered into a plan-mode beta pane (2026-12-15), and a briefing that died after a server restart (2026-12-16). A delivery should not depend on the peer's
+mode. Known fix: one branch in `classify` — a plan pane with an empty composer is a typable target, the same as Build — tests for both mode lines and both
+sender modes, and the refusal wording updated.
+**Added:** 2026-12-19, from the record of the 2026-12-15 incident
 
 ### `delivery-deadlock`
 **Goal:** No agent ends a turn with an undelivered message the peer cannot see any other way.
 **Context:** A delivery is synchronous, and a refusal is carried by the skill's protocol — retry once, then deliver as the first action of the next turn — which
 assumes a next turn exists; under the item's turn model (the concept carries the reasoning) no event moves once the sender's turn ends: the peer idles, and the
-sender waits for a signal that cannot come. On 2026-11-21 this cost a reply that sat deliverable for minutes until the user poked the peer pane by hand (its
-composer held the user's own draft); on 2026-12-12 a mild form of it was carried by the retry-once rule. The design, agreed in the penates room on 2026-11-21
-(its end-of-turn rule already landed in the skill): fix the wake-up, not the content channel — content already travels by files, only the wake-up is unreliable.
-A — `peer-chat` writes the message to a per-room spool and spawns a detached delivery loop that reuses the screen-state machine and attempts whenever the peer
-composer idles, because typing into an idle composer is the wake-up; capped at 15–30 min, then a terminal `expired` state visible in `--check`; a foreign user
-draft is a terminal refusal, never overridden; `0` becomes queued, and the agent never resends manually. B — every `peer-chat` invocation first drains this
-pane's inbound spool. C — research a session hook able to inject a prompt, which would let a hook plus spool replace the loop; a quality improvement, not needed
-for liveness. Tests for the two incident shapes: the turn ends right after a refusal and the loop still delivers when the peer idles; a second message queued
-while the first is pending arrives in order.
-**Added:** 2026-12-19, from the design agreed in the penates room (2026-11-21)
+sender waits for a signal that cannot come. On 2026-11-21 this cost a reply that sat deliverable for minutes until the user typed into the peer pane by hand
+(its composer held the user's own draft); on 2026-12-12 a mild form of it was carried by the retry-once rule. The design, settled on 2026-11-21 (its end-of-turn
+rule already landed in the skill): fix the wake-up, not the content channel — content already travels by files, only the wake-up is unreliable. A — `peer-chat`
+writes the message to a per-room spool and spawns a detached delivery loop that reuses the screen-state machine and attempts whenever the peer composer idles,
+because typing into an idle composer is the wake-up; capped at 15–30 min, then a terminal `expired` state visible in `--check`; a foreign user draft is a
+terminal refusal, never overridden; `0` becomes queued, and the agent never resends manually. B — every `peer-chat` invocation first drains this pane's inbound
+spool. C — research a session hook able to inject a prompt, which would let a hook plus spool replace the loop; a quality improvement, not needed for liveness.
+Tests for the two incident shapes: the turn ends right after a refusal and the loop still delivers when the peer idles; a second message queued while the first
+is pending arrives in order.
+**Added:** 2026-12-19, from the design of 2026-11-21
 
 ### `wide-runes`
 **Goal:** A body heavy in wide runes is delivered, not refused after cleanup.
