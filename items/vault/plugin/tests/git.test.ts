@@ -6,7 +6,7 @@ import { test } from "node:test"
 import { promisify } from "node:util"
 
 import { Vault, canon, gitRoot, type WriteInput } from "../core/index.ts"
-import { normalizeRemote } from "../core/git.ts"
+import { gitRemote, normalizeRemote, type GitRunner } from "../core/git.ts"
 import { fixture, markRoot } from "./helpers.ts"
 
 const run = promisify(execFile)
@@ -193,4 +193,30 @@ test("the remote lands in the pocket record; folders outside git are hinted by t
   await vault.write({ ...toX, text: "two", directory: a })
   assert.equal(await readFile(join(root, "x", "_pocket.json"), "utf8"), meta)
   assert.equal((await vault.listTopics("x"))[0].entries.length, 2)
+})
+
+test("every git call carries windowsHide, so a host without a console gives none of them a window", async () => {
+  // The answers git would give a checkout with one remote named upstream: an
+  // error for the origin it does not have, its output elsewhere.
+  const answers: Record<string, string | Error> = {
+    "rev-parse --show-toplevel": "/nowhere/repo\n",
+    "rev-parse --path-format=absolute --git-common-dir": "/nowhere/repo/.git\n",
+    "rev-parse --path-format=absolute --git-dir": "/nowhere/repo/.git\n",
+    "remote get-url origin": new Error("no origin configured"),
+    remote: "upstream\n",
+    "remote get-url upstream": "git@github.com:u/r.git\n",
+  }
+  const seen: boolean[] = []
+  const standIn: GitRunner = async (args, _cwd, options) => {
+    seen.push(options.windowsHide)
+    const answer = answers[args.join(" ")]
+    if (answer === undefined) throw new Error(`a call the test did not expect: git ${args.join(" ")}`)
+    if (answer instanceof Error) throw answer
+    return { stdout: answer }
+  }
+  const withStandIn = { ...options, run: standIn }
+  assert.equal(await gitRoot("/nowhere/repo/a", withStandIn), "/nowhere/repo")
+  assert.equal(await gitRemote("/nowhere/repo", withStandIn), "github.com/u/r")
+  // Three call sites in the root lookup, three in the remote lookup.
+  assert.deepEqual(seen, [true, true, true, true, true, true])
 })

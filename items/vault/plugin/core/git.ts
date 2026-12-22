@@ -12,6 +12,38 @@ import { promisify } from "node:util"
 
 const run = promisify(execFile)
 
+/**
+ * The options every git call runs under. `windowsHide` is for a host without
+ * a console, opencode's background service on Windows among them: a console
+ * program started from a console-less process gets a console window of its
+ * own unless it is created without one, which is what the flag asks for.
+ * Elsewhere the flag is ignored.
+ */
+const RUN_OPTIONS = { timeout: 10_000, maxBuffer: 1 << 20, windowsHide: true } as const
+
+/**
+ * How git is run — the arguments and the working directory, under the run
+ * options — resolving what git wrote to its standard output. A test passes a
+ * stand-in to see the options every call carries.
+ */
+export type GitRunner = (args: string[], cwd: string, options: typeof RUN_OPTIONS) => Promise<{ stdout: string }>
+
+/**
+ * What the git functions of the module take: the home directory, whether
+ * the process runs under WSL, and how git is run — `execFile` unless a test
+ * passes a stand-in.
+ */
+export interface GitOptions {
+  home: string
+  wsl: boolean
+  run?: GitRunner
+}
+
+const execGit: GitRunner = async (args, cwd, options) => {
+  const { stdout } = await run("git", args, { cwd, ...options })
+  return { stdout: String(stdout) }
+}
+
 function readProcVersion(): string | null {
   try {
     return readFileSync("/proc/version", "utf8")
@@ -43,9 +75,9 @@ export function canon(raw: string, options: { home: string; wsl: boolean }): str
   return s
 }
 
-async function git(args: string[], cwd: string): Promise<string | null> {
+async function git(args: string[], cwd: string, options: GitOptions): Promise<string | null> {
   try {
-    const { stdout } = await run("git", args, { cwd, timeout: 10_000, maxBuffer: 1 << 20 })
+    const { stdout } = await (options.run ?? execGit)(args, cwd, RUN_OPTIONS)
     return stdout.trim() || null
   } catch {
     return null
@@ -57,12 +89,12 @@ async function git(args: string[], cwd: string): Promise<string | null> {
  * git. A linked worktree maps to its main checkout, so both forms of
  * one repository weigh the same. The result is a real path.
  */
-export async function gitRoot(directory: string, options: { home: string; wsl: boolean }): Promise<string | null> {
+export async function gitRoot(directory: string, options: GitOptions): Promise<string | null> {
   const cwd = resolve(canon(directory, options))
-  const top = await git(["rev-parse", "--show-toplevel"], cwd)
+  const top = await git(["rev-parse", "--show-toplevel"], cwd, options)
   if (top === null) return null
-  const common = await git(["rev-parse", "--path-format=absolute", "--git-common-dir"], cwd)
-  const gitdir = await git(["rev-parse", "--path-format=absolute", "--git-dir"], cwd)
+  const common = await git(["rev-parse", "--path-format=absolute", "--git-common-dir"], cwd, options)
+  const gitdir = await git(["rev-parse", "--path-format=absolute", "--git-dir"], cwd, options)
   let root = top
   if (common !== null && gitdir !== null) {
     const commonPath = canon(common, options)
@@ -107,13 +139,13 @@ export function normalizeRemote(url: string): string {
  * form; null outside git or when no remote is configured. The first remote
  * stands in when there is no origin.
  */
-export async function gitRemote(directory: string, options: { home: string; wsl: boolean }): Promise<string | null> {
+export async function gitRemote(directory: string, options: GitOptions): Promise<string | null> {
   const cwd = resolve(canon(directory, options))
-  const origin = await git(["remote", "get-url", "origin"], cwd)
+  const origin = await git(["remote", "get-url", "origin"], cwd, options)
   if (origin !== null) return normalizeRemote(origin)
-  const names = await git(["remote"], cwd)
+  const names = await git(["remote"], cwd, options)
   const first = names?.split("\n").map((name) => name.trim()).find((name) => name !== "")
   if (first === undefined) return null
-  const url = await git(["remote", "get-url", first], cwd)
+  const url = await git(["remote", "get-url", first], cwd, options)
   return url === null ? null : normalizeRemote(url)
 }

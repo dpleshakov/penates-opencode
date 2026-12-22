@@ -20,8 +20,9 @@ never names the host.
 
 ## Host facts
 
-Observed against the opencode source and the plugin SDK of 2026-12-13 to 2026-12-18, version 2.5.1; a change of the host line re-derives them. Bullets marked
-Pinned are held by tests that skip without a local checkout (`OPENCODE_CHECKOUT`); Verification says what a pin is worth.
+Observed against the opencode source and the plugin SDK of 2026-12-13 to 2026-12-18, version 2.5.1, except the bullets that name their own version;
+a change of the host line re-derives them. Bullets marked Pinned are held by tests that skip without a local checkout (`OPENCODE_CHECKOUT`);
+Verification says what a pin is worth.
 
 - A local plugin is discovered from `plugins/<name>/` with no wiring in `opencode.json`, and `@opencode/plugin` resolves from the host.
 - A session that carries a `parentID` is a child — a subagent. The `context` hook receives the session's toolset and may remove tools from it; the Code Mode
@@ -36,6 +37,11 @@ Pinned are held by tests that skip without a local checkout (`OPENCODE_CHECKOUT`
   behind a flag, off.
 - Config permission rules are appended after the plan plugin's own, and the last match wins: an `edit` allow on the vault path opens the vault to hand edits in
   plan mode as well as to the tools.
+- Observed at 2.6.6. The server a plugin runs in may have no console: the background service the TUI uses by default is created detached on Windows,
+  and a console program started from a console-less process gets a console window of its own unless it is created without one, which is what `windowsHide: true`
+  asks for. The plugin starts processes in one place, `core/git.ts`, and every call there carries the flag; a test with a stand-in runner sees to it.
+  opencode's own children carry the flag too, which is why only a plugin's spawn flashes. `opencode --standalone` gives the server a hidden console instead,
+  and the same spawn shows no window there.
 
 ## A write's path
 
